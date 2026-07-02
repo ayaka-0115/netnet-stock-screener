@@ -4,15 +4,23 @@ import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 
 interface Settings {
-  preset_name: string
-  multiplier_cash: number
-  multiplier_receivables: number
-  multiplier_inventories: number
-  multiplier_other_current: number
-  multiplier_investment_securities: number
-  notification_threshold: number
+  filter_min_market_cap: number        // 円単位、デフォルト10_000_000_000
+  filter_max_pbr: number               // デフォルト0.4
+  effective_tax_rate: number           // デフォルト0.3062
+  use_forecast_income: boolean         // 予想/実績切替
+  discount_ratio_threshold: number     // 通知閾値（デフォルト1.0）
   notification_enabled: boolean
   notification_email: string
+}
+
+const DEFAULTS: Settings = {
+  filter_min_market_cap: 10_000_000_000,
+  filter_max_pbr: 0.4,
+  effective_tax_rate: 0.3062,
+  use_forecast_income: true,
+  discount_ratio_threshold: 1.0,
+  notification_enabled: true,
+  notification_email: '',
 }
 
 export function SettingsForm({
@@ -21,37 +29,15 @@ export function SettingsForm({
   isPro = false,
 }: {
   userId: string
-  initialSettings: Settings
+  initialSettings: Partial<Settings>
   isPro?: boolean
 }) {
-  const [settings, setSettings] = useState(initialSettings)
+  const [settings, setSettings] = useState<Settings>({ ...DEFAULTS, ...initialSettings })
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
-  void isPro // プロプランで設定変更を将来的に制限する場合に使用
 
   const update = (key: keyof Settings, value: string | number | boolean) => {
     setSettings((prev) => ({ ...prev, [key]: value }))
-    setSaved(false)
-  }
-
-  const applyPreset = (preset: string) => {
-    const presets: Record<string, Partial<Settings>> = {
-      shikemoku: {
-        multiplier_cash: 1.0,
-        multiplier_receivables: 0.85,
-        multiplier_inventories: 0.5,
-        multiplier_other_current: 0.5,
-        multiplier_investment_securities: 1.0,
-      },
-      graham: {
-        multiplier_cash: 1.0,
-        multiplier_receivables: 0.75,
-        multiplier_inventories: 0.5,
-        multiplier_other_current: 0.5,
-        multiplier_investment_securities: 0.75,
-      },
-    }
-    setSettings((prev) => ({ ...prev, preset_name: preset, ...(presets[preset] ?? {}) }))
     setSaved(false)
   }
 
@@ -60,7 +46,13 @@ export function SettingsForm({
     const supabase = createClient()
     await supabase.from('user_settings').upsert({
       user_id: userId,
-      ...settings,
+      filter_min_market_cap: settings.filter_min_market_cap,
+      filter_max_pbr: settings.filter_max_pbr,
+      effective_tax_rate: settings.effective_tax_rate,
+      use_forecast_income: settings.use_forecast_income,
+      discount_ratio_threshold: settings.discount_ratio_threshold,
+      notification_enabled: settings.notification_enabled,
+      notification_email: settings.notification_email || null,
       updated_at: new Date().toISOString(),
     })
     setSaving(false)
@@ -68,58 +60,85 @@ export function SettingsForm({
     setTimeout(() => setSaved(false), 2000)
   }
 
+  const minCapBillion = settings.filter_min_market_cap / 100_000_000  // 億円表示
+
   return (
     <div className="space-y-6">
-      {/* プリセット選択 */}
+      {/* スクリーニングフィルタ */}
       <section className="rounded-lg border border-gray-200 bg-white p-4">
-        <h2 className="mb-3 text-sm font-semibold text-gray-800">掛け目プリセット</h2>
-        <div className="flex gap-2">
-          {['shikemoku', 'graham'].map((preset) => (
-            <button
-              key={preset}
-              onClick={() => applyPreset(preset)}
-              className={`rounded-md border px-4 py-2 text-sm font-medium transition-colors ${
-                settings.preset_name === preset
-                  ? 'border-blue-500 bg-blue-50 text-blue-700'
-                  : 'border-gray-300 text-gray-600 hover:bg-gray-50'
-              }`}
-            >
-              {preset === 'shikemoku' ? 'シケモク流' : 'グレアム流'}
-            </button>
-          ))}
+        <h2 className="mb-3 text-sm font-semibold text-gray-800">スクリーニングフィルタ</h2>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-4">
+            <label className="text-sm text-gray-700">時価総額下限（億円）</label>
+            <input
+              type="number"
+              min="0"
+              step="10"
+              value={minCapBillion}
+              onChange={(e) => update('filter_min_market_cap', parseFloat(e.target.value) * 100_000_000)}
+              className="w-24 rounded-md border border-gray-300 px-2 py-1 text-sm text-right focus:border-blue-500 focus:outline-none"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <label className="text-sm text-gray-700">PBR上限</label>
+            <input
+              type="number"
+              min="0"
+              max="5"
+              step="0.1"
+              value={settings.filter_max_pbr}
+              onChange={(e) => update('filter_max_pbr', parseFloat(e.target.value))}
+              className="w-24 rounded-md border border-gray-300 px-2 py-1 text-sm text-right focus:border-blue-500 focus:outline-none"
+            />
+          </div>
+          <p className="text-xs text-gray-400">
+            デフォルト: 時価総額100億円以上 ∧ PBR0.4倍以下（書籍の粗選定基準）
+          </p>
         </div>
       </section>
 
-      {/* 掛け目カスタマイズ */}
+      {/* 計算設定 */}
       <section className="rounded-lg border border-gray-200 bg-white p-4">
-        <h2 className="mb-3 text-sm font-semibold text-gray-800">掛け目（カスタム）</h2>
+        <h2 className="mb-3 text-sm font-semibold text-gray-800">計算設定</h2>
         <div className="space-y-3">
-          {[
-            { key: 'multiplier_cash', label: '現預金' },
-            { key: 'multiplier_receivables', label: '売掛債権' },
-            { key: 'multiplier_inventories', label: '棚卸資産' },
-            { key: 'multiplier_other_current', label: 'その他流動資産' },
-            { key: 'multiplier_investment_securities', label: '投資有価証券' },
-          ].map(({ key, label }) => (
-            <div key={key} className="flex items-center justify-between gap-4">
-              <label className="text-sm text-gray-700 w-36">{label}</label>
+          <div className="flex items-center justify-between gap-4">
+            <label className="text-sm text-gray-700">実効税率</label>
+            <div className="flex items-center gap-1">
               <input
                 type="number"
                 min="0"
-                max="1"
-                step="0.05"
-                value={settings[key as keyof Settings] as number}
-                onChange={(e) => update(key as keyof Settings, parseFloat(e.target.value))}
+                max="0.6"
+                step="0.001"
+                value={settings.effective_tax_rate}
+                onChange={(e) => update('effective_tax_rate', parseFloat(e.target.value))}
                 className="w-24 rounded-md border border-gray-300 px-2 py-1 text-sm text-right focus:border-blue-500 focus:outline-none"
               />
+              <span className="text-xs text-gray-500">（デフォルト: 30.62%）</span>
             </div>
-          ))}
+          </div>
+          <div className="flex items-center gap-3">
+            <input
+              type="checkbox"
+              id="use_forecast_income"
+              checked={settings.use_forecast_income}
+              onChange={(e) => update('use_forecast_income', e.target.checked)}
+              className="h-4 w-4 rounded border-gray-300 text-blue-600"
+            />
+            <label htmlFor="use_forecast_income" className="text-sm text-gray-700">
+              実質的PERの計算に予想純利益を使用（OFFで実績利益を使用）
+            </label>
+          </div>
         </div>
       </section>
 
       {/* 通知設定 */}
       <section className="rounded-lg border border-gray-200 bg-white p-4">
         <h2 className="mb-3 text-sm font-semibold text-gray-800">通知設定</h2>
+        {!isPro && (
+          <p className="mb-3 rounded bg-amber-50 px-3 py-2 text-xs text-amber-700 border border-amber-200">
+            メール通知はプロプランの機能です。
+          </p>
+        )}
         <div className="space-y-3">
           <div className="flex items-center gap-3">
             <input
@@ -127,7 +146,8 @@ export function SettingsForm({
               id="notification_enabled"
               checked={settings.notification_enabled}
               onChange={(e) => update('notification_enabled', e.target.checked)}
-              className="h-4 w-4 rounded border-gray-300 text-blue-600"
+              disabled={!isPro}
+              className="h-4 w-4 rounded border-gray-300 text-blue-600 disabled:opacity-50"
             />
             <label htmlFor="notification_enabled" className="text-sm text-gray-700">
               メール通知を有効にする
@@ -143,22 +163,25 @@ export function SettingsForm({
                   value={settings.notification_email}
                   onChange={(e) => update('notification_email', e.target.value)}
                   placeholder="example@mail.com"
-                  className="w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
+                  disabled={!isPro}
+                  className="w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none disabled:opacity-50"
                 />
               </div>
               <div>
                 <label className="block text-sm text-gray-700 mb-1">
-                  通知閾値（指数がこの値以下で通知）
+                  割安度通知閾値（この値以上で通知）
                 </label>
                 <input
                   type="number"
-                  min="0.1"
-                  max="2.0"
+                  min="0.5"
+                  max="5.0"
                   step="0.1"
-                  value={settings.notification_threshold}
-                  onChange={(e) => update('notification_threshold', parseFloat(e.target.value))}
-                  className="w-24 rounded-md border border-gray-300 px-2 py-1 text-sm text-right focus:border-blue-500 focus:outline-none"
+                  value={settings.discount_ratio_threshold}
+                  onChange={(e) => update('discount_ratio_threshold', parseFloat(e.target.value))}
+                  disabled={!isPro}
+                  className="w-24 rounded-md border border-gray-300 px-2 py-1 text-sm text-right focus:border-blue-500 focus:outline-none disabled:opacity-50"
                 />
+                <p className="mt-1 text-xs text-gray-400">デフォルト: 1.0（現金が時価総額を超えた銘柄）</p>
               </div>
             </>
           )}

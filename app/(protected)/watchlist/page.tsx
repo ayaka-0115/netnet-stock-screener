@@ -1,7 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
-import { formatIndex, formatAmount, formatDate } from '@/lib/utils/format'
+import { formatDate } from '@/lib/utils/format'
 import Link from 'next/link'
 import { CatalystMemoEditor } from '@/components/watchlist/CatalystMemoEditor'
 
@@ -52,13 +52,13 @@ export default async function WatchlistPage() {
 
   // 各銘柄の最新スクリーニング結果を取得
   const companyIds = (items ?? []).map((i) => getCompany(i.companies).id)
-  let screeningMap: Record<string, { net_net_index: number | null; date: string }> = {}
+  let screeningMap: Record<string, { discount_ratio: number | null; real_per: number | null; date: string }> = {}
 
   if (companyIds.length > 0) {
-    // 最新日付を取得
     const { data: latestDate } = await supabase
       .from('screening_results')
       .select('date')
+      .eq('preset_name', 'v2')
       .order('date', { ascending: false })
       .limit(1)
       .single()
@@ -66,10 +66,10 @@ export default async function WatchlistPage() {
     if (latestDate) {
       const { data: screenings } = await supabase
         .from('screening_results')
-        .select('company_id, net_net_index, date')
+        .select('company_id, discount_ratio, real_per, date')
         .in('company_id', companyIds)
         .eq('date', latestDate.date)
-        .eq('preset_name', 'shikemoku')
+        .eq('preset_name', 'v2')
 
       screeningMap = Object.fromEntries(
         (screenings ?? []).map((s) => [s.company_id, s])
@@ -117,9 +117,10 @@ export default async function WatchlistPage() {
                 </div>
                 {screening && (
                   <div className="text-right shrink-0">
+                    <p className="text-xs text-gray-400">割安度</p>
                     <p className="text-lg font-bold text-blue-700">
-                      {screening.net_net_index !== null
-                        ? formatIndex(screening.net_net_index)
+                      {screening.discount_ratio !== null
+                        ? screening.discount_ratio.toFixed(2)
                         : '—'}
                     </p>
                     <p className="text-xs text-gray-400">{formatDate(screening.date)}</p>

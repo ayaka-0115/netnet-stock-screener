@@ -37,11 +37,12 @@ export default function LandingPage() {
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {[
             { title: '毎日自動更新', desc: 'EDINET・J-Quantsから財務・株価データを取得し、毎日スクリーニングを実行' },
-            { title: 'NN指数ランキング', desc: '全銘柄のネットネット指数（時価総額÷NCAV）昇順で一覧表示' },
-            { title: 'NCAV内訳表示', desc: '掛け目適用後の正味流動資産内訳と、データの出典（EDINET書類ID・取得日時）を表示' },
+            { title: '割安度ランキング', desc: '（現金等 - 有利子負債 - 少数株主持分）÷ 時価総額で全銘柄を毎日スコアリング' },
+            { title: '実質的PER表示', desc: '純有利子負債を考慮した実質的PER vs 通常PERを並記し、資産の歪みを可視化' },
+            { title: 'リンチ・チャート', desc: 'EPS/BPS/NOPATの倍率ラインと株価推移を対数2軸で重ね、目標株価×0.66/÷1.5ラインを表示' },
             { title: 'ウォッチリスト', desc: '注目銘柄を登録し、カタリストメモを記録（本人のみ閲覧）' },
-            { title: '掛け目カスタマイズ', desc: 'シケモク流・グレアム流のプリセット＋各項目の掛け目を自由に変更可能' },
-            { title: '朝のメール通知', desc: '新規ネットネット化銘柄・閾値割れ銘柄を毎朝自動通知（プロプラン）' },
+            { title: '7タブランキング', desc: '割安度・実質的PER・低PER・低PBR・年初来安値・52週安値・1年下落率で銘柄を絞り込み' },
+            { title: '朝のメール通知', desc: '新規フィルタ通過銘柄・割安度閾値超え銘柄を毎朝自動通知（プロプラン）' },
           ].map((f) => (
             <div key={f.title} className="rounded-lg border border-gray-200 bg-white p-5">
               <h3 className="mb-2 font-semibold text-gray-900">{f.title}</h3>

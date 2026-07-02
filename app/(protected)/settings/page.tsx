@@ -34,13 +34,11 @@ async function getCurrentUserId(): Promise<string | null> {
 }
 
 const DEFAULT_SETTINGS = {
-  preset_name: 'shikemoku',
-  multiplier_cash: 1.0,
-  multiplier_receivables: 0.85,
-  multiplier_inventories: 0.5,
-  multiplier_other_current: 0.5,
-  multiplier_investment_securities: 1.0,
-  notification_threshold: 1.0,
+  filter_min_market_cap: 10_000_000_000,
+  filter_max_pbr: 0.4,
+  effective_tax_rate: 0.3062,
+  use_forecast_income: true,
+  discount_ratio_threshold: 1.0,
   notification_enabled: true,
   notification_email: '',
 }
