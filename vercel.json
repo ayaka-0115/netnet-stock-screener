@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/fetch-prices",
       "schedule": "30 8 * * 1-5"
+    },
+    {
+      "path": "/api/cron/calc-screening",
+      "schedule": "0 9 * * 1-5"
     }
   ]
 }

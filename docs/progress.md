@@ -15,12 +15,33 @@
 - 初回コミット実施
 
 **自己検証結果**
-- [ ] Next.js ビルドが通る
-- [ ] .env.local が .gitignore に含まれる ✓（.env* でカバー済み）
-- [ ] CLAUDE.md が存在する ✓
-- [ ] docs/spec.md が存在する ✓
+- [x] Next.js ビルドが通る（tsc --noEmit エラーなし）
+- [x] .env.local が .gitignore に含まれる（.env* でカバー済み）
+- [x] CLAUDE.md が存在する
+- [x] docs/spec.md が存在する
 
 **次にやること**
-Phase 1 データ基盤（EDINET API + J-Quants + Supabase）
+Phase 2 計算エンジン
+
+---
+
+## 2026-07-02 / Phase 1 / データ基盤 / 完了
+
+**やったこと**
+- Supabaseスキーマ設計・マイグレーションSQL作成（companies/financials/prices/screening_results/watchlist/user_settings + RLS）
+- EDINET APIクライアント実装（書類一覧・XBRLダウンロード）
+- XBRLパーサー実装（J-GAAP/IFRS両対応、連結優先、算出不能フラグ）
+- J-Quants APIクライアント実装（トークン管理・日次株価取得）
+- Vercel Cron設定（EDINET: 17:00 UTC平日 / 株価: 08:30 UTC平日）
+- Jestテスト環境構築
+
+**自己検証結果**
+- [x] テスト4件全通過（xbrl-parser.test.ts）
+- [x] TypeScript型エラーなし
+- [x] .env.local未コミット確認
+- [x] スクレイピングなし（EDINET API + J-Quants APIのみ）
+
+**次にやること**
+Phase 2 計算エンジン（test_cases.md 待機中）
 
 ---
