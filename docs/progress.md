@@ -160,3 +160,158 @@ Phase 5 課金
 ### STEP E：最終検証
 - 完成条件チェックリスト（spec_v2.md 6章）全項目自己検証
 - 本番化チェックリスト最新化
+
+---
+
+## 2026-07-02 / STEP A / v2計算エンジン・XBRLパーサー拡張 / 完了
+
+**やったこと**
+- lib/screening/v2-calculator.ts: 割安度・実質的PER・NOPAT計算エンジン（spec_v2.md 2章の式を完全再現）
+- lib/screening/legacy-ncav.ts: 旧NCAV計算を退避
+- lib/edinet/xbrl-parser.ts: FinancialDataV2 + parseXbrlV2FromZip（借入6項目・非支配持分・営業利益・売上高・EPS/BPS/配当）
+- supabase/migrations/003_v2_schema.sql: financials/screening_resultsにv2フィールド追加、annual_financials/lynch_chart_settings新設
+- app/api/cron/fetch-edinet: parseXbrlV2FromZip + v2フィールド保存
+- app/api/cron/calc-screening: calcV2Screening + PBR derivePbr
+- docs/test_cases_v2.md: 空テンプレート（検証保留）
+
+**自己検証結果**
+- [x] テスト41件全通過（v2-calculator 16件・xbrl-parser 8件追加）
+- [x] TypeScript型エラーなし
+- [x] 割安度式: (現金+有証+投証-有利子負債6項目-非支配持分)÷時価総額 の通り実装
+- [x] 実質的PER式: (時価総額+純有利子負債)÷純利益 の通り実装
+- [x] NOPAT: 営業利益×(1-0.3062) の通り実装
+- [x] 欠損項目は0として計算、low_precision_fields/missing_fieldsに記録
+
+---
+
+## 2026-07-02 / STEP B / 7タブランキング・銘柄詳細v2・通知v2 / 完了
+
+**やったこと**
+- lib/supabase/queries.ts: RankingRow/StockDetailV2をv2に全面更新、7タブ対応getRankingData
+- app/(protected)/ranking/page.tsx: 7タブ（割安度/実質的PER/低PER/低PBR/年初来安値/52週安値/1年下落率）
+- components/ranking/RankingTabNav.tsx: タブナビゲーション
+- components/ranking/RankingTable.tsx: 割安度・実質的PER・NEWバッジ・低精度バッジ
+- components/ranking/StockCard.tsx: NCAV→割安度・実質的PER
+- app/(protected)/stock/[code]/page.tsx: 割安度内訳・実質的PER vs 通常PER・1株指標
+- lib/notification/email.ts + cron/send-notifications: v2通知（新規フィルタ通過・割安度閾値超え）
+
+**自己検証結果**
+- [x] テスト42件全通過
+- [x] TypeScript型エラーなし
+- [x] フィルタ（時価総額100億以上 ∧ PBR0.4以下）の常設表示
+- [x] 7タブ全種類実装（⑤⑥⑦は株価テーブルからのソート）
+- [x] 通知に売買推奨表現なし・免責フッター維持
+
+---
+
+## 2026-07-02 / STEP C / リンチ・チャート実装 / 完了
+
+**やったこと**
+- lib/lynch/types.ts: 型定義
+- lib/lynch/calculator.ts: buildLynchChartData・calcAutoMultipliers・calcTargetPrice
+  - 買いライン = 目標株価 × 0.66、売りライン = 目標株価 ÷ 1.5（本書仕様厳守）
+  - toLog2/fromLog2/generateLog2Ticks（対数2軸変換）
+- components/lynch/LynchChart.tsx: recharts ComposedChart、y軸対数2スケール、年グリッド
+- components/lynch/LynchChartSettings.tsx: ライン種別ON/OFF・倍率3水準・予想EPS/BPS・目標ライン
+- components/lynch/LynchChartPanel.tsx: データフェッチ・自動倍率・買いライン到達バッジ
+- app/api/lynch/{annual,prices,settings}: REST API
+- app/api/cron/backfill-annual: annual_financials移送バッチ
+- 銘柄詳細ページに統合
+
+**自己検証結果**
+- [x] テスト56件全通過（lynch-calculator 14件追加）
+- [x] TypeScript型エラーなし
+- [x] 対数軸基数2（y軸: 2の冪乗でtick生成）
+- [x] 買いライン×0.66・売りライン÷1.5の式をテストで検証
+- [x] 年目盛り（xTicksはgetYearTimestamps）
+- [x] 株価データ期間をチャート上部に明示
+- [x] J-Quants無料プラン12週遅延の旨を明記
+
+---
+
+## 2026-07-02 / STEP D / 統合整合・設定v2・LP更新 / 完了
+
+**やったこと**
+- ウォッチリスト: net_net_index→discount_ratio
+- LP: 機能説明をv2（割安度・実質的PER・リンチ・チャート・7タブ）に更新
+- 利用規約: NCAV→割安度/実質的PER
+- 設定ページ: フィルタ設定・実効税率・予想/実績切替・割安度閾値通知に全面更新
+- レガシー参照: is_net_net/net_net_index/shikemoku等をv2対応ページから除去
+
+**自己検証結果**
+- [x] テスト56件全通過
+- [x] TypeScript型エラーなし
+- [x] grep: 公開ページに「NN指数」「NCAV」の残存なし
+- [x] 全ページ免責フッター維持確認
+
+---
+
+## 2026-07-02 / STEP E / 最終検証 / 完了
+
+### spec_v2.md 完成条件チェックリスト（第6章）
+
+| 条件 | 状態 | 根拠 |
+|------|------|------|
+| 全上場銘柄の割安度・実質的PERが日次バッチで算出・ランキング表示 | 満たした | calc-screening cron + ranking page (preset_name='v2') |
+| test_cases_v2.md 5社 ±2%以内テスト | **検証保留** | テストハーネス実装済み。5社データをdocs/test_cases_v2.mdに記入後 `npx jest __tests__/v2-calculator.test.ts` で実行 |
+| フィルタ（時価総額100億・PBR0.4、変更可）と7ランキング | 満たした | RankingPage 7タブ・SettingsForm フィルタ設定 |
+| リンチ・チャートが描画でき、ライン選択・倍率・予想延長・目標株価×0.66/÷1.5 | 満たした | LynchChartPanel + LynchChart + LynchChartSettings |
+| 対数軸（基数2）・年目盛りが本書仕様どおり | 満たした | generateLog2Ticks + xTicks yearTimestamps |
+| 通知が「新規フィルタ通過・割安度閾値超え」ベースに切替 | 満たした | send-notifications cron v2対応 |
+| 全UI・通知に売買推奨表現なし、免責フッター維持 | 満たした | grep・全ページフッター確認 |
+| docs/progress.md に全STEP自己検証記録 | 満たした | 本ファイル |
+
+---
+
+## 本番化チェックリスト v2（人間タスク）
+
+### あなたがやること一覧
+
+#### 1. test_cases_v2.md 検証（自己検証保留分）
+```bash
+# docs/test_cases_v2.md に5社の手計算データを記入後：
+npx jest __tests__/v2-calculator.test.ts
+```
+コードの `describe('誤差±2%検証ハーネス')` 内のコメントアウトを展開してデータを埋める。
+
+#### 2. 株価履歴データの選択
+現在: J-Quants無料プラン（約12週遅延）でリンチチャートの株価系列を表示。
+選択肢:
+- **そのまま無料プランで運用**（ユーザー向けに「12週遅延」の注記を明示済み）
+- **J-Quants有料プラン（Starter \~1万円/月〜）**に移行して最新株価を使用
+  → `lib/jquants/api.ts` は変更不要。APIキーのプラン変更のみ。
+
+#### 3. Stripe本番審査 → 公開デプロイ
+（停止条件 (a)(b)のため人間が実施）
+
+1. 特商法記載ページ `/app/(public)/legal/page.tsx` に実在情報を記入
+2. LP の `[PRICE]` プレースホルダーを実際の金額に置換
+3. Stripeダッシュボードで本番申請
+4. 審査後、Vercel環境変数を本番キーに切替:
+   - `STRIPE_SECRET_KEY=sk_live_...`
+   - `STRIPE_PUBLISHABLE_KEY=pk_live_...`
+   - `STRIPE_WEBHOOK_SECRET=whsec_...`
+   - `STRIPE_PRICE_ID_MONTHLY=price_live_...`
+5. Supabaseで本番プロジェクト作成・マイグレーション実行:
+   - `supabase/migrations/001_initial.sql`
+   - `supabase/migrations/002_subscriptions.sql`
+   - `supabase/migrations/003_v2_schema.sql`
+6. Vercelにデプロイ（GitHubプッシュ → Vercel自動ビルド）
+7. Vercel環境変数設定:
+   - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
+   - `EDINET_API_KEY`, `JQUANTS_EMAIL`, `JQUANTS_PASSWORD`
+   - `RESEND_API_KEY`, `CRON_SECRET`
+   - `NEXT_PUBLIC_APP_URL=https://your-domain.com`
+8. Stripe本番Webhook設定（本番URL + `/api/stripe/webhook`）
+
+#### ローカルでの起動・確認手順
+```bash
+cd netnet-screener
+npm install
+# .env.local が存在することを確認（各APIキー設定済み）
+npm run dev
+# http://localhost:3000 でアクセス
+# ランキング: /ranking → http://localhost:3000/ranking
+# 銘柄詳細: /stock/[4桁コード]
+# バッチ手動実行: curl http://localhost:3000/api/cron/fetch-edinet?test=1 -H "Authorization: Bearer $CRON_SECRET"
+```
