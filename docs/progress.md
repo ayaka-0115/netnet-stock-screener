@@ -45,3 +45,85 @@ Phase 2 計算エンジン
 Phase 2 計算エンジン（test_cases.md 待機中）
 
 ---
+
+## 2026-07-02 / Phase 3 / UI / 完了
+
+**やったこと**
+- Supabase Auth ミドルウェア（未認証→/login リダイレクト）
+- /login: メール+パスワード認証
+- /ranking: 全件テーブル+上位50カード、スマホ優先レスポンシブ
+- /stock/[code]: NCAV内訳・時価総額・PBR/PER・EDINET出典・ウォッチリストボタン
+- /watchlist: カタリストメモ（RLS: 本人のみ）
+- /settings: 掛け目プリセット切替＋カスタム掛け目＋通知設定
+- Footer: 免責表示（全ページ共通）
+
+**自己検証結果**
+- [x] TypeScript型エラーなし
+- [x] テスト21件全通過
+- [x] フッター免責表示（全ページ）
+- [x] 売買推奨表現なし（grep確認）
+
+**次にやること**
+Phase 4 通知
+
+---
+
+## 2026-07-02 / Phase 4 / メール通知 / 完了
+
+**やったこと**
+- Resend経由のメール送信モジュール
+- 新規ネットネット化・閾値割れ銘柄を朝1回まとめて通知
+- 件名・本文に推奨・助言表現なし、免責文常時表示
+- Vercel Cron: 09:00 JST 平日
+
+**自己検証結果**
+- [x] テスト21件全通過（通知テスト5件追加）
+- [x] 件名に「買い」「おすすめ」「推奨」なし
+- [x] 通知0件時はメール未送信
+
+**次にやること**
+Phase 5 課金
+
+---
+
+## 2026-07-02 / Phase 5 / 課金（テストモードまで）/ 停止待ち
+
+**やったこと**
+- Supabase: subscriptions テーブル + get_user_plan() 関数
+- Stripe Checkout Session API（テストモード）
+- Stripe Webhook ハンドラー（5イベント対応）
+- Billing Portal（契約管理）
+- 機能制限: 無料=上位10件 / 有料=全件+通知+掛け目変更
+- 法的ページ4点雛形: LP・特商法・プライバシーポリシー・利用規約
+- docs/stripe-webhook-test.md: CLIテスト手順書
+
+**自己検証結果**
+- [x] TypeScript型エラーなし（Stripe 2026-06-24.dahlia API対応）
+- [x] テスト21件全通過
+- [x] Stripe本番キー未使用（テストキーのみ）
+
+---
+
+## 本番化チェックリスト（停止条件 (a)(b) 対応 - 人間タスク）
+
+### Stripe本番化
+- [ ] 特商法表記の実在情報を記入（事業者名・住所・電話番号・メール）
+- [ ] プライバシーポリシー・利用規約の日付を記入
+- [ ] LP の価格プレースホルダー [PRICE] を実際の金額に置換
+- [ ] Stripeダッシュボードで本番審査申請
+- [ ] 審査完了後、Vercel環境変数を本番キーに切替:
+  - STRIPE_SECRET_KEY=sk_live_...
+  - STRIPE_PUBLISHABLE_KEY=pk_live_...
+  - STRIPE_WEBHOOK_SECRET=whsec_... (本番Webhookエンドポイントから取得)
+  - STRIPE_PRICE_ID_MONTHLY=price_live_...
+
+### Vercel公開デプロイ
+- [ ] GitHubにプッシュ
+- [ ] Vercelプロジェクト作成・SupabaseURL/キー等全環境変数設定
+- [ ] CRON_SECRET を設定
+- [ ] NEXT_PUBLIC_APP_URL を本番URLに設定
+- [ ] カスタムドメイン設定（任意）
+- [ ] Supabaseマイグレーション実行（001_initial.sql + 002_subscriptions.sql）
+- [ ] Stripe本番Webhook設定（本番URLへ）
+
+---

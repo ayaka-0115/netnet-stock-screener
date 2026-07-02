@@ -18,13 +18,16 @@ interface Settings {
 export function SettingsForm({
   userId,
   initialSettings,
+  isPro = false,
 }: {
   userId: string
   initialSettings: Settings
+  isPro?: boolean
 }) {
   const [settings, setSettings] = useState(initialSettings)
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
+  void isPro // プロプランで設定変更を将来的に制限する場合に使用
 
   const update = (key: keyof Settings, value: string | number | boolean) => {
     setSettings((prev) => ({ ...prev, [key]: value }))
