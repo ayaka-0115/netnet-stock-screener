@@ -15,6 +15,10 @@
     {
       "path": "/api/cron/send-notifications",
       "schedule": "0 0 * * 1-5"
+    },
+    {
+      "path": "/api/cron/backfill-annual",
+      "schedule": "0 18 * * 0"
     }
   ]
 }

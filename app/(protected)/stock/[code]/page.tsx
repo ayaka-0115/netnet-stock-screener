@@ -1,6 +1,7 @@
 import { getStockDetailV2 } from '@/lib/supabase/queries'
 import { formatAmount, formatDate } from '@/lib/utils/format'
 import { WatchlistButton } from '@/components/watchlist/WatchlistButton'
+import { LynchChartPanel } from '@/components/lynch/LynchChartPanel'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 
@@ -200,6 +201,16 @@ export default async function StockDetailPage({
             <p className="font-bold text-gray-900">{fmtBillion(stock.nopat)}</p>
           </div>
         </div>
+      </section>
+
+      {/* リンチ・チャート */}
+      <section className="mb-6">
+        <h2 className="mb-3 text-sm font-semibold text-gray-800">リンチ・チャート</h2>
+        <LynchChartPanel
+          companyId={stock.company_id}
+          companyName={stock.company_name}
+          currentPrice={stock.close_price}
+        />
       </section>
 
       {/* データ出典 */}
