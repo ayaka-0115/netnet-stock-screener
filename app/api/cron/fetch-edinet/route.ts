@@ -4,7 +4,7 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { fetchRecentDocuments, downloadXbrlZip } from '@/lib/edinet/api'
-import { parseXbrlFromZip } from '@/lib/edinet/xbrl-parser'
+import { parseXbrlV2FromZip } from '@/lib/edinet/xbrl-parser'
 
 export const maxDuration = 300 // 5分
 
@@ -65,9 +65,9 @@ export async function GET(request: Request) {
           continue
         }
 
-        // XBRLダウンロード＆パース
+        // XBRLダウンロード＆パース（v2）
         const zipBuffer = await downloadXbrlZip(doc.docID)
-        const financial = parseXbrlFromZip(zipBuffer)
+        const financial = parseXbrlV2FromZip(zipBuffer)
 
         // DBに保存
         const reportType = doc.docTypeCode === '120' ? 'annual' : 'quarterly'
@@ -77,6 +77,7 @@ export async function GET(request: Request) {
           period_start: doc.periodStart || null,
           period_end: doc.periodEnd,
           report_type: reportType,
+          // v1フィールド
           cash_and_equivalents: financial.cash_and_equivalents,
           trade_receivables: financial.trade_receivables,
           inventories: financial.inventories,
@@ -86,6 +87,22 @@ export async function GET(request: Request) {
           total_assets: financial.total_assets,
           total_equity: financial.total_equity,
           shares_outstanding: financial.shares_outstanding,
+          // v2フィールド
+          securities_holdings: financial.securities_holdings,
+          short_term_loans: financial.short_term_loans,
+          current_long_term_loans: financial.current_long_term_loans,
+          current_bonds_payable: financial.current_bonds_payable,
+          commercial_paper: financial.commercial_paper,
+          bonds_payable: financial.bonds_payable,
+          long_term_loans: financial.long_term_loans,
+          minority_interests: financial.minority_interests,
+          operating_income: financial.operating_income,
+          net_sales: financial.net_sales,
+          net_income_actual: financial.net_income_actual,
+          eps_actual: financial.eps_actual,
+          bps_actual: financial.bps_actual,
+          dividend_per_share: financial.dividend_per_share,
+          missing_fields: financial.missing_fields,
           data_source_url: `https://disclosure2.edinet-fsa.go.jp/E01EW/BLMainController.jsp?uji.verb=W1E63011CXP01007Action&uji.bean=ee.bean.parent.EEParentBean&TID=W1E63011&PID=W1E63011&SESSIONKEY=&lgKbn=2&dcdFlg=0&iFlg=0&mFlg=&ROWNO=&backURL=null&DOCID=${doc.docID}`,
           fetched_at: new Date().toISOString(),
           is_calculation_possible: financial.is_calculation_possible,

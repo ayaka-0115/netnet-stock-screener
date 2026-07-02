@@ -253,3 +253,215 @@ function notParseable(reason: string): FinancialData {
     calculation_impossible_reason: reason,
   }
 }
+
+// ======= v2 拡張フィールド =======
+
+export interface FinancialDataV2 extends FinancialData {
+  securities_holdings: number | null         // 有価証券
+  short_term_loans: number | null            // 短期借入金
+  current_long_term_loans: number | null     // 1年内返済予定の長期借入金
+  current_bonds_payable: number | null       // 1年内償還予定の社債
+  commercial_paper: number | null            // コマーシャル・ペーパー
+  bonds_payable: number | null               // 社債
+  long_term_loans: number | null             // 長期借入金
+  minority_interests: number | null          // 非支配株主持分
+  operating_income: number | null            // 営業利益
+  net_sales: number | null                   // 売上高
+  net_income_actual: number | null           // 当期純利益（実績）
+  eps_actual: number | null                  // 基本的1株当たり当期純利益
+  bps_actual: number | null                  // 1株当たり純資産
+  dividend_per_share: number | null          // 1株当たり配当金
+  missing_fields: string[]
+}
+
+const JGAAP_V2_ELEMENTS: Record<string, string[]> = {
+  securities_holdings: [
+    'jppfs_cor:SecuritiesHeld',
+    'jpcrp_cor:SecuritiesHeld',
+    'jppfs_cor:ShortTermInvestmentSecurities',
+    'jpcrp_cor:ShortTermInvestmentSecurities',
+  ],
+  short_term_loans: [
+    'jppfs_cor:ShortTermLoansPayable',
+    'jpcrp_cor:ShortTermLoansPayable',
+    'ShortTermLoansPayable',
+  ],
+  current_long_term_loans: [
+    'jppfs_cor:CurrentPortionOfLongTermLoansPayable',
+    'jpcrp_cor:CurrentPortionOfLongTermLoansPayable',
+    'CurrentPortionOfLongTermLoansPayable',
+  ],
+  current_bonds_payable: [
+    'jppfs_cor:CurrentPortionOfBondsPayable',
+    'jpcrp_cor:CurrentPortionOfBondsPayable',
+    'CurrentPortionOfBondsPayable',
+  ],
+  commercial_paper: [
+    'jppfs_cor:CommercialPapers',
+    'jpcrp_cor:CommercialPapers',
+    'CommercialPapers',
+  ],
+  bonds_payable: [
+    'jppfs_cor:BondsPayable',
+    'jpcrp_cor:BondsPayable',
+    'BondsPayable',
+  ],
+  long_term_loans: [
+    'jppfs_cor:LongTermLoansPayable',
+    'jpcrp_cor:LongTermLoansPayable',
+    'LongTermLoansPayable',
+  ],
+  minority_interests: [
+    'jppfs_cor:NoncontrollingInterests',
+    'jpcrp_cor:NoncontrollingInterests',
+    'jppfs_cor:MinorityInterests',
+    'NoncontrollingInterests',
+    'MinorityInterests',
+  ],
+  operating_income: [
+    'jppfs_cor:OperatingIncome',
+    'jpcrp_cor:OperatingIncome',
+    'OperatingIncome',
+  ],
+  net_sales: [
+    'jppfs_cor:NetSales',
+    'jpcrp_cor:NetSales',
+    'jppfs_cor:Revenues',
+    'NetSales',
+    'Revenues',
+  ],
+  net_income_actual: [
+    'jppfs_cor:ProfitAttributableToOwnersOfParent',
+    'jpcrp_cor:ProfitAttributableToOwnersOfParent',
+    'jppfs_cor:NetIncome',
+    'jpcrp_cor:NetIncome',
+    'ProfitAttributableToOwnersOfParent',
+  ],
+  eps_actual: [
+    'jppfs_cor:BasicEarningsLossPerShare',
+    'jpcrp_cor:BasicEarningsLossPerShare',
+    'jppfs_cor:NetIncomePerShare',
+    'BasicEarningsLossPerShare',
+  ],
+  bps_actual: [
+    'jppfs_cor:BookValuePerShare',
+    'jpcrp_cor:BookValuePerShare',
+    'jppfs_cor:NetAssetsPerShare',
+    'BookValuePerShare',
+  ],
+  dividend_per_share: [
+    'jppfs_cor:DividendPaidPerShareOfCommonStock',
+    'jpcrp_cor:DividendPaidPerShareOfCommonStock',
+    'jppfs_cor:DividendPerShare',
+    'DividendPaidPerShareOfCommonStock',
+    'DividendPerShare',
+  ],
+}
+
+const IFRS_V2_ELEMENTS: Record<string, string[]> = {
+  securities_holdings: ['ifrs-full:OtherCurrentFinancialAssets'],
+  short_term_loans: ['ifrs-full:ShorttermBorrowings', 'ifrs-full:CurrentBorrowings'],
+  current_long_term_loans: ['ifrs-full:CurrentPortionOfNoncurrentBorrowings'],
+  current_bonds_payable: ['ifrs-full:CurrentPortionOfLongtermBorrowings'],
+  commercial_paper: [],
+  bonds_payable: ['ifrs-full:Debentures', 'ifrs-full:Bonds'],
+  long_term_loans: ['ifrs-full:NoncurrentBorrowings', 'ifrs-full:LongtermBorrowings'],
+  minority_interests: ['ifrs-full:NoncontrollingInterests'],
+  operating_income: ['ifrs-full:ProfitLossFromOperatingActivities', 'ifrs-full:OperatingProfitLoss'],
+  net_sales: ['ifrs-full:Revenue'],
+  net_income_actual: ['ifrs-full:ProfitLossAttributableToOwnersOfParent', 'ifrs-full:ProfitLoss'],
+  eps_actual: ['ifrs-full:BasicEarningsLossPerShare'],
+  bps_actual: ['ifrs-full:BookValuePerShare'],
+  dividend_per_share: ['ifrs-full:DividendsPerShare', 'ifrs-full:DividendsPaidPerShare'],
+}
+
+export function parseXbrlV2FromZip(zipBuffer: Buffer): FinancialDataV2 {
+  const base = parseXbrlFromZip(zipBuffer)
+
+  let zip: AdmZip
+  try {
+    zip = new AdmZip(zipBuffer)
+  } catch {
+    return { ...base, ...emptyV2Fields([]) }
+  }
+
+  const xbrlEntry = zip
+    .getEntries()
+    .find((e) => e.entryName.endsWith('.xbrl') && !e.isDirectory)
+
+  if (!xbrlEntry) {
+    return { ...base, ...emptyV2Fields([]) }
+  }
+
+  const xmlContent = xbrlEntry.getData().toString('utf-8')
+  const isIfrs = xmlContent.includes('ifrs-full:') || xmlContent.includes('xmlns:ifrs')
+  const v2Map = isIfrs ? IFRS_V2_ELEMENTS : JGAAP_V2_ELEMENTS
+
+  const parser = new XMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: '@_',
+    textNodeName: '#text',
+    allowBooleanAttributes: true,
+    parseAttributeValue: true,
+    parseTagValue: true,
+    isArray: (name) => {
+      return name.includes('jppfs_cor:') || name.includes('jpcrp_cor:') || name.includes('ifrs-full:')
+    },
+  })
+
+  let parsed: Record<string, unknown>
+  try {
+    parsed = parser.parse(xmlContent)
+  } catch {
+    return { ...base, ...emptyV2Fields([]) }
+  }
+
+  const flat = flattenXml(parsed)
+  const missingFields: string[] = []
+
+  const v2Result: Partial<FinancialDataV2> = {}
+  for (const [field, names] of Object.entries(v2Map)) {
+    const val = extractValues(flat, names)
+    if (val === null) missingFields.push(field)
+    ;(v2Result as Record<string, unknown>)[field] = val
+  }
+
+  return {
+    ...base,
+    securities_holdings: v2Result.securities_holdings ?? null,
+    short_term_loans: v2Result.short_term_loans ?? null,
+    current_long_term_loans: v2Result.current_long_term_loans ?? null,
+    current_bonds_payable: v2Result.current_bonds_payable ?? null,
+    commercial_paper: v2Result.commercial_paper ?? null,
+    bonds_payable: v2Result.bonds_payable ?? null,
+    long_term_loans: v2Result.long_term_loans ?? null,
+    minority_interests: v2Result.minority_interests ?? null,
+    operating_income: v2Result.operating_income ?? null,
+    net_sales: v2Result.net_sales ?? null,
+    net_income_actual: v2Result.net_income_actual ?? null,
+    eps_actual: v2Result.eps_actual ?? null,
+    bps_actual: v2Result.bps_actual ?? null,
+    dividend_per_share: v2Result.dividend_per_share ?? null,
+    missing_fields: missingFields,
+  }
+}
+
+function emptyV2Fields(missing: string[]): Omit<FinancialDataV2, keyof FinancialData> {
+  return {
+    securities_holdings: null,
+    short_term_loans: null,
+    current_long_term_loans: null,
+    current_bonds_payable: null,
+    commercial_paper: null,
+    bonds_payable: null,
+    long_term_loans: null,
+    minority_interests: null,
+    operating_income: null,
+    net_sales: null,
+    net_income_actual: null,
+    eps_actual: null,
+    bps_actual: null,
+    dividend_per_share: null,
+    missing_fields: missing,
+  }
+}
