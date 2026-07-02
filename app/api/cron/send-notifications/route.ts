@@ -1,4 +1,4 @@
-// 朝の通知送信バッチ
+// 朝の通知送信バッチ v2
 // Vercel Cron: 毎日 00:00 UTC（09:00 JST）
 
 import { NextResponse } from 'next/server'
@@ -8,6 +8,8 @@ import { sendDailyNotification, type NotificationStock } from '@/lib/notificatio
 export const maxDuration = 60
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+
+type CoJoin = { securities_code: string | null; company_name: string }
 
 export async function GET(request: Request) {
   const authHeader = request.headers.get('authorization')
@@ -19,10 +21,11 @@ export async function GET(request: Request) {
   const results = { notified: 0, skipped: 0, errors: 0 }
 
   try {
-    // 最新スクリーニング日付を取得
+    // 最新スクリーニング日付
     const { data: latestData } = await supabase
       .from('screening_results')
       .select('date')
+      .eq('preset_name', 'v2')
       .order('date', { ascending: false })
       .limit(1)
       .single()
@@ -32,10 +35,10 @@ export async function GET(request: Request) {
       return NextResponse.json({ message: 'No screening data' })
     }
 
-    // 通知有効なユーザーを取得
+    // 通知有効ユーザー
     const { data: usersSettings } = await supabase
       .from('user_settings')
-      .select('user_id, notification_email, notification_threshold')
+      .select('user_id, notification_email, discount_ratio_threshold')
       .eq('notification_enabled', true)
       .not('notification_email', 'is', null)
 
@@ -44,71 +47,72 @@ export async function GET(request: Request) {
     }
 
     for (const userSetting of usersSettings) {
-      const { notification_email: email, notification_threshold: threshold } = userSetting
+      const { notification_email: email, discount_ratio_threshold: threshold } = userSetting
+      const discountThreshold = threshold ?? 1.0
 
-      // 新規ネットネット化銘柄
-      const { data: newEntries } = await supabase
+      // 新規フィルタ通過銘柄
+      const { data: newPassRows } = await supabase
         .from('screening_results')
         .select(`
           company_id,
-          net_net_index,
-          is_new_entry,
+          discount_ratio,
+          real_per,
+          is_new_filter_pass,
           companies!inner (
             securities_code,
             company_name
           )
         `)
         .eq('date', targetDate)
-        .eq('preset_name', 'shikemoku')
-        .eq('is_net_net', true)
-        .eq('is_new_entry', true)
-        .order('net_net_index', { ascending: true })
+        .eq('preset_name', 'v2')
+        .eq('is_new_filter_pass', true)
+        .eq('is_calculation_possible', true)
+        .order('discount_ratio', { ascending: false })
 
-      // 閾値割れ銘柄（新規エントリ除く）
-      const { data: thresholdAlerts } = await supabase
+      // 割安度閾値超え（新規フィルタ通過を除く）
+      const { data: discountRows } = await supabase
         .from('screening_results')
         .select(`
           company_id,
-          net_net_index,
-          is_new_entry,
+          discount_ratio,
+          real_per,
+          is_new_filter_pass,
           companies!inner (
             securities_code,
             company_name
           )
         `)
         .eq('date', targetDate)
-        .eq('preset_name', 'shikemoku')
-        .eq('is_net_net', false)
-        .lte('net_net_index', threshold)
-        .not('net_net_index', 'is', null)
-        .order('net_net_index', { ascending: true })
+        .eq('preset_name', 'v2')
+        .eq('is_filter_pass', true)
+        .eq('is_new_filter_pass', false)
+        .gte('discount_ratio', discountThreshold)
+        .not('discount_ratio', 'is', null)
+        .eq('is_calculation_possible', true)
+        .order('discount_ratio', { ascending: false })
 
-      type CoJoin = { securities_code: string | null; company_name: string }
-
-      const toNotificationStock = (row: {
+      const toStock = (row: {
         company_id: string
-        net_net_index: number | null
+        discount_ratio: number | null
+        real_per: number | null
+        is_new_filter_pass: boolean
         companies: unknown
       }): NotificationStock => {
         const co = (Array.isArray(row.companies) ? row.companies[0] : row.companies) as CoJoin
         return {
           securitiesCode: co?.securities_code ?? null,
           companyName: co?.company_name ?? '',
-          netNetIndex: row.net_net_index ?? 0,
+          discountRatio: row.discount_ratio ?? 0,
+          realPer: row.real_per ?? null,
           detailUrl: `${APP_URL}/stock/${co?.securities_code || row.company_id}`,
-          isNewEntry: true,
+          isNewFilterPass: row.is_new_filter_pass,
         }
       }
 
-      const newEntriesFormatted = (newEntries ?? []).map(toNotificationStock)
-      const thresholdAlertsFormatted = (thresholdAlerts ?? []).map(toNotificationStock)
+      const newPass = (newPassRows ?? []).map(toStock)
+      const discountAlerts = (discountRows ?? []).map(toStock)
 
-      const { success, error } = await sendDailyNotification(
-        email!,
-        targetDate,
-        newEntriesFormatted,
-        thresholdAlertsFormatted
-      )
+      const { success, error } = await sendDailyNotification(email!, targetDate, newPass, discountAlerts)
 
       if (success) {
         results.notified++
@@ -118,7 +122,7 @@ export async function GET(request: Request) {
       }
     }
 
-    console.log('Notification batch complete:', results)
+    console.log('Notification batch v2 complete:', results)
     return NextResponse.json({ success: true, date: targetDate, ...results })
   } catch (err) {
     console.error('Notification batch fatal error:', err)

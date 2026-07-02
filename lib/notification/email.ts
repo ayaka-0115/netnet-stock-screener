@@ -8,26 +8,27 @@ const resend = new Resend(process.env.RESEND_API_KEY)
 export interface NotificationStock {
   securitiesCode: string | null
   companyName: string
-  netNetIndex: number
+  discountRatio: number
+  realPer: number | null
   detailUrl: string
-  isNewEntry: boolean
+  isNewFilterPass: boolean
 }
 
 export async function sendDailyNotification(
   to: string,
   date: string,
-  newEntries: NotificationStock[],
-  thresholdAlerts: NotificationStock[]
+  newFilterPass: NotificationStock[],
+  discountAlerts: NotificationStock[]
 ): Promise<{ success: boolean; error?: string }> {
   const apiKey = process.env.RESEND_API_KEY
   if (!apiKey) return { success: false, error: 'RESEND_API_KEY is not set' }
 
-  if (newEntries.length === 0 && thresholdAlerts.length === 0) {
-    return { success: true } // 通知なし
+  if (newFilterPass.length === 0 && discountAlerts.length === 0) {
+    return { success: true }
   }
 
-  const subject = buildSubject(date, newEntries.length, thresholdAlerts.length)
-  const html = buildEmailHtml(date, newEntries, thresholdAlerts)
+  const subject = buildSubject(date, newFilterPass.length, discountAlerts.length)
+  const html = buildEmailHtml(date, newFilterPass, discountAlerts)
 
   const { error } = await resend.emails.send({
     from: 'netnet-screener <noreply@resend.dev>',
@@ -46,15 +47,15 @@ export async function sendDailyNotification(
 
 function buildSubject(date: string, newCount: number, alertCount: number): string {
   const parts: string[] = []
-  if (newCount > 0) parts.push(`新規${newCount}銘柄`)
-  if (alertCount > 0) parts.push(`閾値割れ${alertCount}銘柄`)
-  return `【ネットネット株】${date} ${parts.join('・')}`
+  if (newCount > 0) parts.push(`新規通過${newCount}銘柄`)
+  if (alertCount > 0) parts.push(`割安度閾値超え${alertCount}銘柄`)
+  return `【株スクリーナー】${date} ${parts.join('・')}`
 }
 
 function buildEmailHtml(
   date: string,
-  newEntries: NotificationStock[],
-  thresholdAlerts: NotificationStock[]
+  newFilterPass: NotificationStock[],
+  discountAlerts: NotificationStock[]
 ): string {
   const disclaimer = `
     <p style="font-size:11px;color:#888;border-top:1px solid #eee;padding-top:12px;margin-top:24px;">
@@ -70,40 +71,45 @@ function buildEmailHtml(
         <a href="${s.detailUrl}" style="color:#1a56db;text-decoration:none;">${s.companyName}</a>
       </td>
       <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:right;font-size:13px;font-weight:bold;color:#1a56db;">
-        ${s.netNetIndex.toFixed(4)}
+        割安度 ${s.discountRatio.toFixed(2)}
+      </td>
+      <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:right;font-size:12px;color:#666;">
+        実質的PER ${s.realPer !== null ? s.realPer.toFixed(1) + '倍' : '—'}
       </td>
     </tr>`
 
   let body = `
     <div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px;">
-      <h2 style="font-size:18px;color:#111;margin-bottom:4px;">ネットネット株スクリーナー</h2>
-      <p style="font-size:13px;color:#666;margin-bottom:24px;">${date} 集計分</p>`
+      <h2 style="font-size:18px;color:#111;margin-bottom:4px;">株スクリーナー（シケモク投資）</h2>
+      <p style="font-size:13px;color:#666;margin-bottom:24px;">${date} 集計分 / フィルタ: 時価総額100億以上 ∧ PBR0.4倍以下</p>`
 
-  if (newEntries.length > 0) {
+  if (newFilterPass.length > 0) {
     body += `
-      <h3 style="font-size:14px;color:#111;margin-bottom:8px;">新規ネットネット化 (${newEntries.length}銘柄)</h3>
+      <h3 style="font-size:14px;color:#111;margin-bottom:8px;">新規フィルタ通過 (${newFilterPass.length}銘柄)</h3>
       <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">
         <thead>
           <tr style="background:#f8f9fa;">
             <th style="padding:8px 12px;text-align:left;font-size:12px;color:#666;">銘柄</th>
-            <th style="padding:8px 12px;text-align:right;font-size:12px;color:#666;">NN指数</th>
+            <th style="padding:8px 12px;text-align:right;font-size:12px;color:#666;">割安度</th>
+            <th style="padding:8px 12px;text-align:right;font-size:12px;color:#666;">実質的PER</th>
           </tr>
         </thead>
-        <tbody>${newEntries.map(stockRow).join('')}</tbody>
+        <tbody>${newFilterPass.map(stockRow).join('')}</tbody>
       </table>`
   }
 
-  if (thresholdAlerts.length > 0) {
+  if (discountAlerts.length > 0) {
     body += `
-      <h3 style="font-size:14px;color:#111;margin-bottom:8px;">通知閾値割れ (${thresholdAlerts.length}銘柄)</h3>
+      <h3 style="font-size:14px;color:#111;margin-bottom:8px;">割安度閾値超え (${discountAlerts.length}銘柄)</h3>
       <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">
         <thead>
           <tr style="background:#f8f9fa;">
             <th style="padding:8px 12px;text-align:left;font-size:12px;color:#666;">銘柄</th>
-            <th style="padding:8px 12px;text-align:right;font-size:12px;color:#666;">NN指数</th>
+            <th style="padding:8px 12px;text-align:right;font-size:12px;color:#666;">割安度</th>
+            <th style="padding:8px 12px;text-align:right;font-size:12px;color:#666;">実質的PER</th>
           </tr>
         </thead>
-        <tbody>${thresholdAlerts.map(stockRow).join('')}</tbody>
+        <tbody>${discountAlerts.map(stockRow).join('')}</tbody>
       </table>`
   }
 

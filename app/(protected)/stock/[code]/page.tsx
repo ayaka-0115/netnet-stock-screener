@@ -1,11 +1,20 @@
-import { getStockDetail } from '@/lib/supabase/queries'
-import { formatIndex, formatAmount, formatDate, formatPercent } from '@/lib/utils/format'
+import { getStockDetailV2 } from '@/lib/supabase/queries'
+import { formatAmount, formatDate } from '@/lib/utils/format'
 import { WatchlistButton } from '@/components/watchlist/WatchlistButton'
-import { NetNetBadge } from '@/components/ranking/NetNetBadge'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 
 export const revalidate = 3600
+
+function fmt(v: number | null, decimals = 2, suffix = ''): string {
+  if (v === null) return '—'
+  return v.toFixed(decimals) + suffix
+}
+
+function fmtBillion(v: number | null): string {
+  if (v === null) return '—'
+  return formatAmount(v)
+}
 
 export default async function StockDetailPage({
   params,
@@ -13,7 +22,7 @@ export default async function StockDetailPage({
   params: Promise<{ code: string }>
 }) {
   const { code } = await params
-  const stock = await getStockDetail(code)
+  const stock = await getStockDetailV2(code)
   if (!stock) notFound()
 
   const equityRatio =
@@ -37,7 +46,16 @@ export default async function StockDetailPage({
             {stock.securities_code && (
               <span className="font-mono text-gray-500">{stock.securities_code}</span>
             )}
-            <NetNetBadge isNetNet={stock.is_net_net} />
+            {stock.is_filter_pass && (
+              <span className="rounded bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
+                フィルタ通過
+              </span>
+            )}
+            {stock.is_low_precision && (
+              <span className="rounded bg-yellow-100 px-2 py-0.5 text-xs text-yellow-700">
+                低精度（欠損あり）
+              </span>
+            )}
             {stock.market && (
               <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
                 {stock.market}
@@ -55,54 +73,134 @@ export default async function StockDetailPage({
       {/* キーメトリクス */}
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
         <MetricCard
-          label="ネットネット指数"
-          value={stock.net_net_index !== null ? formatIndex(stock.net_net_index) : '—'}
-          highlight={stock.is_net_net}
+          label="割安度"
+          value={fmt(stock.discount_ratio, 2)}
+          highlight={stock.discount_ratio !== null && stock.discount_ratio >= 1}
+          note="≧1.0 で保有現金が時価総額超"
         />
         <MetricCard
-          label="NCAV"
-          value={formatAmount(stock.net_current_asset_value)}
+          label="実質的PER（予想）"
+          value={fmt(stock.real_per, 1, '倍')}
         />
         <MetricCard
-          label="時価総額"
-          value={formatAmount(stock.market_cap)}
-        />
-        <MetricCard
-          label="自己資本比率"
-          value={formatPercent(equityRatio)}
+          label="通常PER"
+          value={fmt(stock.normal_per, 1, '倍')}
         />
         <MetricCard
           label="PBR"
           value={stock.pbr !== null ? `${stock.pbr}倍` : '—'}
         />
         <MetricCard
-          label="PER"
-          value={stock.per !== null ? `${stock.per}倍` : '—'}
+          label="時価総額"
+          value={fmtBillion(stock.market_cap)}
+        />
+        <MetricCard
+          label="自己資本比率"
+          value={equityRatio !== null ? `${(equityRatio * 100).toFixed(1)}%` : '—'}
         />
       </div>
 
-      {/* NCAV内訳 */}
-      {stock.ncav_breakdown && (
+      {/* 割安度内訳 */}
+      {stock.discount_ratio_breakdown && (
         <section className="mb-6 rounded-lg border border-gray-200 bg-white p-4">
-          <h2 className="mb-3 text-sm font-semibold text-gray-800">
-            正味流動資産（NCAV）内訳
-            <span className="ml-1 text-xs text-gray-400">（{stock.preset_name}掛け目）</span>
-          </h2>
-          <div className="space-y-2 text-sm">
-            <NcavRow label="現預金（×掛け目）" value={stock.ncav_breakdown.cash_adjusted} />
-            <NcavRow label="売掛債権（×掛け目）" value={stock.ncav_breakdown.receivables_adjusted} />
-            <NcavRow label="棚卸資産（×掛け目）" value={stock.ncav_breakdown.inventories_adjusted} />
-            <NcavRow label="その他流動資産（×掛け目）" value={stock.ncav_breakdown.other_current_adjusted} />
-            <NcavRow label="投資有価証券（×掛け目）" value={stock.ncav_breakdown.investment_securities_adjusted} />
-            <div className="border-t border-gray-200 pt-2">
-              <NcavRow label="▲ 総負債" value={stock.ncav_breakdown.total_liabilities} negative />
+          <h2 className="mb-3 text-sm font-semibold text-gray-800">割安度の内訳</h2>
+          <div className="space-y-1.5 text-sm">
+            <BreakdownRow label="現金及び預金" value={stock.discount_ratio_breakdown.cash_and_equivalents as number | null} />
+            <BreakdownRow label="有価証券" value={stock.discount_ratio_breakdown.securities_holdings as number | null} />
+            <BreakdownRow label="投資有価証券" value={stock.discount_ratio_breakdown.investment_securities as number | null} />
+            <BreakdownRow
+              label="有利子負債合計"
+              value={stock.discount_ratio_breakdown.interest_bearing_debt as number | null}
+              negative
+            />
+            <BreakdownRow
+              label="非支配株主持分"
+              value={stock.discount_ratio_breakdown.minority_interests as number | null}
+              negative
+            />
+            <div className="border-t border-gray-200 pt-1.5 font-semibold">
+              <BreakdownRow
+                label="正味流動資産相当額"
+                value={stock.discount_ratio_breakdown.net_liquid_assets as number | null}
+                bold
+              />
             </div>
-            <div className="border-t-2 border-gray-300 pt-2 font-semibold">
-              <NcavRow label="NCAV合計" value={stock.ncav_breakdown.ncav} bold />
+            <div className="border-t-2 border-gray-300 pt-1.5">
+              <div className="flex justify-between text-base font-bold">
+                <span className="text-gray-700">割安度（÷時価総額）</span>
+                <span className="text-blue-700">{fmt(stock.discount_ratio, 2)}</span>
+              </div>
             </div>
           </div>
+          {stock.is_low_precision && stock.low_precision_fields.length > 0 && (
+            <p className="mt-2 text-xs text-yellow-700">
+              ※ 欠損項目（0として算出）: {stock.low_precision_fields.join('、')}
+            </p>
+          )}
         </section>
       )}
+
+      {/* 実質的PER説明 */}
+      <section className="mb-6 rounded-lg border border-gray-200 bg-white p-4">
+        <h2 className="mb-3 text-sm font-semibold text-gray-800">実質的PER</h2>
+        <div className="space-y-1.5 text-sm">
+          <div className="flex justify-between">
+            <span className="text-gray-600">時価総額</span>
+            <span>{fmtBillion(stock.market_cap)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-600">純有利子負債</span>
+            <span className={stock.net_interest_bearing_debt !== null && stock.net_interest_bearing_debt < 0 ? 'text-green-600' : ''}>
+              {fmtBillion(stock.net_interest_bearing_debt)}
+            </span>
+          </div>
+          <div className="flex justify-between font-medium border-t border-gray-200 pt-1.5">
+            <span className="text-gray-700">実質的EV（≈分子）</span>
+            <span>
+              {stock.market_cap !== null && stock.net_interest_bearing_debt !== null
+                ? fmtBillion(stock.market_cap + stock.net_interest_bearing_debt)
+                : '—'}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-600">純利益（実績）</span>
+            <span>{fmtBillion(stock.net_income_actual)}</span>
+          </div>
+          <div className="grid grid-cols-2 gap-3 mt-2 pt-2 border-t border-gray-200">
+            <div className="rounded bg-blue-50 p-2 text-center">
+              <p className="text-xs text-gray-500">実質的PER（予想）</p>
+              <p className="text-lg font-bold text-blue-700">{fmt(stock.real_per, 1, '倍')}</p>
+            </div>
+            <div className="rounded bg-gray-50 p-2 text-center">
+              <p className="text-xs text-gray-500">通常PER（予想）</p>
+              <p className="text-lg font-bold text-gray-700">{fmt(stock.normal_per, 1, '倍')}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 1株指標 */}
+      <section className="mb-6 rounded-lg border border-gray-200 bg-white p-4">
+        <h2 className="mb-3 text-sm font-semibold text-gray-800">1株指標</h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-center text-sm">
+          <div>
+            <p className="text-xs text-gray-500">EPS（実績）</p>
+            <p className="font-bold text-gray-900">{stock.eps_actual !== null ? `¥${stock.eps_actual.toFixed(2)}` : '—'}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">BPS（実績）</p>
+            <p className="font-bold text-gray-900">{stock.bps_actual !== null ? `¥${stock.bps_actual.toFixed(2)}` : '—'}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">配当（実績）</p>
+            <p className="font-bold text-gray-900">{stock.dividend_per_share !== null ? `¥${stock.dividend_per_share.toFixed(2)}` : '—'}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">NOPAT</p>
+            <p className="font-bold text-gray-900">{fmtBillion(stock.nopat)}</p>
+          </div>
+        </div>
+      </section>
 
       {/* データ出典 */}
       <section className="rounded-lg border border-gray-100 bg-gray-50 p-4 text-xs text-gray-500">
@@ -129,15 +227,20 @@ export default async function StockDetailPage({
             <dd>{formatDate(stock.period_end)} 時点</dd>
           </div>
           <div className="flex gap-2">
-            <dt className="shrink-0 text-gray-400">取得日時</dt>
-            <dd>{stock.fetched_at ? new Date(stock.fetched_at).toLocaleString('ja-JP') : '—'}</dd>
-          </div>
-          <div className="flex gap-2">
             <dt className="shrink-0 text-gray-400">スクリーニング日</dt>
             <dd>{formatDate(stock.screening_date)}</dd>
           </div>
+          <div className="flex gap-2">
+            <dt className="shrink-0 text-gray-400">株価データ</dt>
+            <dd>J-Quants API（無料プラン：約12週遅延）</dd>
+          </div>
         </dl>
       </section>
+
+      {/* 免責 */}
+      <p className="mt-6 text-center text-xs text-gray-400">
+        本アプリはデータの表示ツールです。投資判断は自己責任で行ってください。
+      </p>
     </div>
   )
 }
@@ -146,39 +249,43 @@ function MetricCard({
   label,
   value,
   highlight = false,
+  note,
 }: {
   label: string
   value: string
   highlight?: boolean
+  note?: string
 }) {
   return (
-    <div className={`rounded-lg border p-3 ${highlight ? 'border-green-200 bg-green-50' : 'border-gray-200 bg-white'}`}>
+    <div className={`rounded-lg border p-3 ${highlight ? 'border-blue-200 bg-blue-50' : 'border-gray-200 bg-white'}`}>
       <p className="text-xs text-gray-500">{label}</p>
-      <p className={`mt-1 text-lg font-bold ${highlight ? 'text-green-700' : 'text-gray-900'}`}>
+      <p className={`mt-1 text-lg font-bold ${highlight ? 'text-blue-700' : 'text-gray-900'}`}>
         {value}
       </p>
+      {note && <p className="mt-0.5 text-xs text-gray-400">{note}</p>}
     </div>
   )
 }
 
-function NcavRow({
+function BreakdownRow({
   label,
   value,
   negative = false,
   bold = false,
 }: {
   label: string
-  value: number | null | undefined
+  value: number | null
   negative?: boolean
   bold?: boolean
 }) {
+  const displayVal = value !== null
+    ? `${negative && value > 0 ? '▲ ' : ''}${formatAmount(negative && value > 0 ? -value : value)}`
+    : '—'
   return (
     <div className={`flex justify-between ${bold ? 'font-semibold' : ''}`}>
       <span className="text-gray-600">{label}</span>
-      <span className={negative && value !== null ? 'text-red-600' : 'text-gray-900'}>
-        {value !== null && value !== undefined
-          ? `${negative ? '▲ ' : ''}${formatAmount(negative ? -value : value)}`
-          : '—'}
+      <span className={negative && value !== null && value > 0 ? 'text-red-600' : 'text-gray-900'}>
+        {displayVal}
       </span>
     </div>
   )
