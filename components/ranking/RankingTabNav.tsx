@@ -31,6 +31,13 @@ export function RankingTabNav({ activeTab, labels }: Props) {
           </Link>
         )
       })}
+      {/* 発掘タブ（v3）：別ページへのリンク */}
+      <Link
+        href="/hakkutsu"
+        className="shrink-0 rounded-t px-3 py-2 text-xs font-medium transition-colors text-red-500 hover:bg-red-50 hover:text-red-700 border-b-2 border-transparent"
+      >
+        発掘 ✦
+      </Link>
     </div>
   )
 }

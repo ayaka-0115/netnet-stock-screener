@@ -368,3 +368,60 @@ export async function getStockDetail(
 ): Promise<StockDetailV2 | null> {
   return getStockDetailV2(code)
 }
+
+// v3: 発掘スコア（銘柄詳細用）
+export interface StockHakkutsuScore {
+  total_score: number
+  score_a: number
+  score_b: number
+  score_c: number
+  score_d: number
+  score_e: number
+  breakdown: Record<string, unknown> | null
+  latest_catalyst: { type: string; date: string; title: string } | null
+  date: string
+}
+
+export async function getStockHakkutsuScore(
+  companyId: string
+): Promise<StockHakkutsuScore | null> {
+  const supabase = createAdminClient()
+
+  const { data: score } = await supabase
+    .from('hakkutsu_scores')
+    .select('*')
+    .eq('company_id', companyId)
+    .order('date', { ascending: false })
+    .limit(1)
+    .single()
+
+  if (!score) return null
+
+  // 最新カタリスト
+  const catalystWindowDate = new Date()
+  catalystWindowDate.setDate(catalystWindowDate.getDate() - 180)
+
+  const { data: catalyst } = await supabase
+    .from('tdnet_disclosures')
+    .select('catalyst_type, disclosure_date, doc_title')
+    .eq('company_id', companyId)
+    .not('catalyst_type', 'is', null)
+    .gte('disclosure_date', catalystWindowDate.toISOString().split('T')[0])
+    .order('disclosure_date', { ascending: false })
+    .limit(1)
+    .single()
+
+  return {
+    total_score: score.total_score,
+    score_a: score.score_a,
+    score_b: score.score_b,
+    score_c: score.score_c,
+    score_d: score.score_d,
+    score_e: score.score_e,
+    breakdown: score.breakdown,
+    latest_catalyst: catalyst
+      ? { type: catalyst.catalyst_type!, date: catalyst.disclosure_date, title: catalyst.doc_title }
+      : null,
+    date: score.date,
+  }
+}

@@ -1,7 +1,8 @@
-import { getStockDetailV2 } from '@/lib/supabase/queries'
+import { getStockDetailV2, getStockHakkutsuScore } from '@/lib/supabase/queries'
 import { formatAmount, formatDate } from '@/lib/utils/format'
 import { WatchlistButton } from '@/components/watchlist/WatchlistButton'
 import { LynchChartPanel } from '@/components/lynch/LynchChartPanel'
+import { ScoreBreakdownCard } from '@/components/hakkutsu/ScoreBreakdownCard'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 
@@ -25,6 +26,8 @@ export default async function StockDetailPage({
   const { code } = await params
   const stock = await getStockDetailV2(code)
   if (!stock) notFound()
+
+  const hakkutsuScore = await getStockHakkutsuScore(stock.company_id)
 
   const equityRatio =
     stock.total_equity !== null && stock.total_assets !== null && stock.total_assets > 0
@@ -202,6 +205,22 @@ export default async function StockDetailPage({
           </div>
         </div>
       </section>
+
+      {/* 発掘スコア内訳（v3） */}
+      {hakkutsuScore && (
+        <section className="mb-6">
+          <ScoreBreakdownCard
+            totalScore={hakkutsuScore.total_score}
+            scoreA={hakkutsuScore.score_a}
+            scoreB={hakkutsuScore.score_b}
+            scoreC={hakkutsuScore.score_c}
+            scoreD={hakkutsuScore.score_d}
+            scoreE={hakkutsuScore.score_e}
+            breakdown={hakkutsuScore.breakdown}
+            latestCatalyst={hakkutsuScore.latest_catalyst}
+          />
+        </section>
+      )}
 
       {/* リンチ・チャート */}
       <section className="mb-6">

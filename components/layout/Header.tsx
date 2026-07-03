@@ -18,6 +18,7 @@ export function Header() {
 
   const links = [
     { href: '/ranking', label: 'ランキング' },
+    { href: '/hakkutsu', label: '発掘' },
     { href: '/watchlist', label: 'ウォッチリスト' },
     { href: '/settings', label: '設定' },
   ]
