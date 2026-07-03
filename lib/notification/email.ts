@@ -18,17 +18,18 @@ export async function sendDailyNotification(
   to: string,
   date: string,
   newFilterPass: NotificationStock[],
-  discountAlerts: NotificationStock[]
+  discountAlerts: NotificationStock[],
+  catalystLines: string[] = []
 ): Promise<{ success: boolean; error?: string }> {
   const apiKey = process.env.RESEND_API_KEY
   if (!apiKey) return { success: false, error: 'RESEND_API_KEY is not set' }
 
-  if (newFilterPass.length === 0 && discountAlerts.length === 0) {
+  if (newFilterPass.length === 0 && discountAlerts.length === 0 && catalystLines.length === 0) {
     return { success: true }
   }
 
-  const subject = buildSubject(date, newFilterPass.length, discountAlerts.length)
-  const html = buildEmailHtml(date, newFilterPass, discountAlerts)
+  const subject = buildSubject(date, newFilterPass.length, discountAlerts.length, catalystLines.length)
+  const html = buildEmailHtml(date, newFilterPass, discountAlerts, catalystLines)
 
   const { error } = await resend.emails.send({
     from: 'netnet-screener <noreply@resend.dev>',
@@ -45,17 +46,19 @@ export async function sendDailyNotification(
   return { success: true }
 }
 
-function buildSubject(date: string, newCount: number, alertCount: number): string {
+function buildSubject(date: string, newCount: number, alertCount: number, catalystCount: number): string {
   const parts: string[] = []
   if (newCount > 0) parts.push(`新規通過${newCount}銘柄`)
   if (alertCount > 0) parts.push(`割安度閾値超え${alertCount}銘柄`)
+  if (catalystCount > 0) parts.push(`カタリスト${catalystCount}件`)
   return `【株スクリーナー】${date} ${parts.join('・')}`
 }
 
 function buildEmailHtml(
   date: string,
   newFilterPass: NotificationStock[],
-  discountAlerts: NotificationStock[]
+  discountAlerts: NotificationStock[],
+  catalystLines: string[] = []
 ): string {
   const disclaimer = `
     <p style="font-size:11px;color:#888;border-top:1px solid #eee;padding-top:12px;margin-top:24px;">
@@ -111,6 +114,18 @@ function buildEmailHtml(
         </thead>
         <tbody>${discountAlerts.map(stockRow).join('')}</tbody>
       </table>`
+  }
+
+  // カタリスト通知（ウォッチリスト銘柄）
+  if (catalystLines.length > 0) {
+    body += `
+      <h3 style="font-size:14px;color:#111;margin-bottom:8px;">ウォッチリスト銘柄のカタリスト情報 (${catalystLines.length}件)</h3>
+      <div style="margin-bottom:24px;border:1px solid #f0a000;border-radius:4px;padding:12px;background:#fffbeb;">
+        <p style="font-size:11px;color:#856404;margin-bottom:8px;">
+          以下は適時開示の事実のみです。投資の推奨・助言ではありません。
+        </p>
+        ${catalystLines.map((line) => `<p style="font-size:12px;color:#333;margin:4px 0;">${line}</p>`).join('')}
+      </div>`
   }
 
   body += disclaimer + '</div>'

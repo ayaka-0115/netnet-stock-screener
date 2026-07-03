@@ -4,6 +4,7 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { sendDailyNotification, type NotificationStock } from '@/lib/notification/email'
+import { CATALYST_TYPE_LABELS } from '@/lib/hakkutsu/keyword-classifier'
 
 export const maxDuration = 60
 
@@ -112,7 +113,49 @@ export async function GET(request: Request) {
       const newPass = (newPassRows ?? []).map(toStock)
       const discountAlerts = (discountRows ?? []).map(toStock)
 
-      const { success, error } = await sendDailyNotification(email!, targetDate, newPass, discountAlerts)
+      // ウォッチリスト銘柄 or 発掘スコア上位でカタリストが発生した銘柄を取得
+      const catalystWindowDate = new Date(targetDate)
+      catalystWindowDate.setDate(catalystWindowDate.getDate() - 1)  // 昨日以降の新規開示
+
+      const { data: watchlistItems } = await supabase
+        .from('watchlist')
+        .select('company_id')
+        .eq('user_id', userSetting.user_id)
+
+      const watchlistCompanyIds = (watchlistItems ?? []).map((w: { company_id: string }) => w.company_id)
+
+      // ウォッチリスト銘柄の直近カタリスト（昨日以降）
+      const catalystLines: string[] = []
+      if (watchlistCompanyIds.length > 0) {
+        const { data: catalystRows } = await supabase
+          .from('tdnet_disclosures')
+          .select(`
+            doc_title,
+            catalyst_type,
+            disclosure_date,
+            companies (company_name, securities_code)
+          `)
+          .in('company_id', watchlistCompanyIds)
+          .not('catalyst_type', 'is', null)
+          .gte('disclosure_date', catalystWindowDate.toISOString().split('T')[0])
+
+        for (const cr of catalystRows ?? []) {
+          const co = (Array.isArray(cr.companies) ? cr.companies[0] : cr.companies) as { company_name: string; securities_code: string | null } | null
+          const labelKey = cr.catalyst_type as keyof typeof CATALYST_TYPE_LABELS
+          const label = CATALYST_TYPE_LABELS[labelKey] ?? cr.catalyst_type ?? ''
+          catalystLines.push(
+            `${co?.company_name ?? ''}（${co?.securities_code ?? ''}）: ${label} — ${cr.doc_title}`
+          )
+        }
+      }
+
+      const { success, error } = await sendDailyNotification(
+        email!,
+        targetDate,
+        newPass,
+        discountAlerts,
+        catalystLines
+      )
 
       if (success) {
         results.notified++
