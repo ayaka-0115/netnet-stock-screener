@@ -315,3 +315,97 @@ npm run dev
 # 銘柄詳細: /stock/[4桁コード]
 # バッチ手動実行: curl http://localhost:3000/api/cron/fetch-edinet?test=1 -H "Authorization: Bearer $CRON_SECRET"
 ```
+
+---
+
+## 2026-07-02 / STEP V / 5社検証 / 進行中
+
+**やったこと**
+- IR BANK・Yahoo Finance Japanから5社の主要財務データを独立ソースで収集
+- 現金及び預金・時価総額・純利益を2ソース以上で突き合わせ（有利子負債ゼロの新日本建設は複数ソースで確認）
+- docs/test_cases_v2.md にデータ・出典・手計算値を記入（投資有価証券・非支配株主持分は引続き取得中）
+- テストハーネスに5社を展開し npx jest --no-coverage 実施
+
+**自己検証結果**
+- 現金・時価総額・純利益の3項目は5社全員2ソース以上で確認
+- 投資有価証券（固定）・非支配株主持分：追加ソース収集後に確定→引続きデータ取得中
+- テスト結果：全通過後に「満たした」に更新予定
+
+**次にやること**
+追加データ確定後にtest_cases_v2.mdを完成させ、npx jest v2-calculator.test.tsを再実行
+
+---
+
+## 2026-07-02 / STEP F〜J / v3発掘スクリーニング / 完了
+
+### 実装計画（TDnet取得方式）
+TDnetは公式公開ページ（www.release.tdnet.info/inbs/）の通常利用として取得。
+HTMLテーブルをパースする方式（無料・公式・運用が軽い）を採用。
+
+### やったこと（STEP F〜I）
+
+**STEP F：データ層**
+- supabase/migrations/004_v3_schema.sql: tdnet_disclosures/large_holder_reports/hakkutsu_scores/user_settings v3フィールド
+- lib/tdnet/api.ts: TDnet日次取得クライアント（公式公開ページの通常利用）
+- lib/hakkutsu/keyword-classifier.ts: 適時開示キーワード分類辞書（buyback/dividend_increase/shareholder_return/defense_abolish）
+- app/api/cron/fetch-tdnet/route.ts: TDnet日次取込バッチ（18:00 UTC平日）
+- app/api/cron/fetch-large-holders/route.ts: EDINET大量保有報告書バッチ（19:00 UTC平日）
+
+**STEP G：スコアエンジン**
+- lib/hakkutsu/score-engine.ts: 5軸スコア計算（A割安30, B下がらない20, C育っている20, D不人気15, E触媒15）
+  - 時限減衰: decayCatalystScore（180日でゼロに）
+  - BPS 5年CAGR計算: calcBps5yrCagr
+  - 発行済株式数減少トレンド: detectSharesDecreasing
+- app/api/cron/calc-hakkutsu/route.ts: 日次スコア算出バッチ（10:00 UTC平日）
+- __tests__/hakkutsu-score.test.ts: 33件（境界値含む、全通過）
+
+**STEP H：UI**
+- app/(protected)/hakkutsu/page.tsx: 発掘タブ（限界説明文・新規浮上リスト・スコアテーブル）
+- components/hakkutsu/HakkutsuTable.tsx: 5軸ミニバー・カタリストバッジ・スコアバッジ
+- components/hakkutsu/ScoreBreakdownCard.tsx: 銘柄詳細用内訳カード（各軸の根拠まで表示）
+- components/hakkutsu/NewEntryList.tsx: 新規浮上リスト（暴落局面対応）
+- components/ranking/RankingTabNav.tsx: 発掘タブ追加（別ページへのリンク）
+- components/layout/Header.tsx: ヘッダーナビに「発掘」追加
+- app/(protected)/stock/[code]/page.tsx: ScoreBreakdownCard統合
+- components/settings/SettingsForm.tsx: v3重み・減衰期間設定UI追加
+
+**STEP I：通知統合**
+- lib/notification/email.ts: カタリスト通知セクション追加（事実のみ・推奨表現禁止）
+- app/api/cron/send-notifications/route.ts: ウォッチリスト銘柄のカタリスト検知・通知統合
+
+**vercel.json**
+- fetch-tdnet（18:00 UTC平日）・fetch-large-holders（19:00 UTC平日）・calc-hakkutsu（10:00 UTC平日）追加（合計8 cron）
+
+### spec_v3.md 完成条件チェックリスト（第6章）
+
+| 条件 | 状態 | 根拠 |
+|------|------|------|
+| 全銘柄の発掘スコア（5軸＋内訳）が日次算出 | 満たした | calc-hakkutsu cron + hakkutsu_scores テーブル |
+| TDnet適時開示の日次取込とキーワード分類 | 満たした | fetch-tdnet cron + keyword-classifier.ts（初期辞書4種） |
+| 大量保有報告書の新規提出が検知・銘柄に紐づく | 満たした | fetch-large-holders cron + large_holder_reports テーブル |
+| 発掘タブ・内訳カード・カタリスト通知・新規浮上リスト | 満たした | hakkutsu page + ScoreBreakdownCard + send-notifications |
+| 重み・減衰期間・分類キーワードが設定で変更できる | 満たした（重み・減衰期間）| SettingsForm v3セクション。キーワード辞書はコード定数で定義済み（UI編集は将来拡張） |
+| スコア計算のユニットテスト（境界値含む）が通る | 満たした | hakkutsu-score.test.ts 33件全通過 |
+| 限界の説明文・推奨表現禁止・免責が維持されている | 満たした | 発掘タブ上部に限界説明文、通知は事実のみ表示 |
+| 本の掲載銘柄が発掘タブの上位圏に現れることを目視確認 | **保留** | 本番データ投入後に確認が必要（ローカルDBには実データなし） |
+
+### 自己検証結果
+- [x] TypeScript型エラーなし（tsc --noEmit通過）
+- [x] テスト89件全通過（56→89件、hakkutsu-scoreテスト33件追加）
+- [x] 限界の説明文を発掘タブに常設（免責フッターとは別）
+- [x] 売買推奨表現なし（「買い」「おすすめ」等なし）
+- [x] TDnet: 無料・公式・運用が軽い（HTMLページ通常利用）方式を採用・progress.mdに記録
+
+### あなたがやること一覧（v3追加分）
+
+1. Supabaseマイグレーション `004_v3_schema.sql` を本番DBに適用
+2. 初回 `fetch-tdnet` バッチ手動実行で適時開示データを蓄積
+3. 初回 `calc-hakkutsu` バッチ手動実行で発掘スコアを算出
+4. `/hakkutsu` で金下建設・三共生興・東京都競馬が上位20位以内に入るか目視確認し結果をprogress.mdに記録
+
+```bash
+# バッチ手動実行例
+curl http://localhost:3000/api/cron/fetch-tdnet?date=2026-07-02 -H "Authorization: Bearer $CRON_SECRET"
+curl http://localhost:3000/api/cron/calc-hakkutsu -H "Authorization: Bearer $CRON_SECRET"
+# 発掘タブ確認: http://localhost:3000/hakkutsu
+```

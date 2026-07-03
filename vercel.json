@@ -19,6 +19,18 @@
     {
       "path": "/api/cron/backfill-annual",
       "schedule": "0 18 * * 0"
+    },
+    {
+      "path": "/api/cron/fetch-tdnet",
+      "schedule": "0 18 * * 1-5"
+    },
+    {
+      "path": "/api/cron/fetch-large-holders",
+      "schedule": "0 19 * * 1-5"
+    },
+    {
+      "path": "/api/cron/calc-hakkutsu",
+      "schedule": "0 10 * * 1-5"
     }
   ]
 }
