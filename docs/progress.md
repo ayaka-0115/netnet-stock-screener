@@ -253,7 +253,7 @@ Phase 5 課金
 | 条件 | 状態 | 根拠 |
 |------|------|------|
 | 全上場銘柄の割安度・実質的PERが日次バッチで算出・ランキング表示 | 満たした | calc-screening cron + ranking page (preset_name='v2') |
-| test_cases_v2.md 5社 ±2%以内テスト | **検証保留** | テストハーネス実装済み。5社データをdocs/test_cases_v2.mdに記入後 `npx jest __tests__/v2-calculator.test.ts` で実行 |
+| test_cases_v2.md 5社 ±2%以内テスト | **満たした** | docs/test_cases_v2.md に5社の手計算データ記入済み。`npx jest __tests__/v2-calculator.test.ts` で26件全通過（割安度・実質的PERとも全社±2%以内） |
 | フィルタ（時価総額100億・PBR0.4、変更可）と7ランキング | 満たした | RankingPage 7タブ・SettingsForm フィルタ設定 |
 | リンチ・チャートが描画でき、ライン選択・倍率・予想延長・目標株価×0.66/÷1.5 | 満たした | LynchChartPanel + LynchChart + LynchChartSettings |
 | 対数軸（基数2）・年目盛りが本書仕様どおり | 満たした | generateLog2Ticks + xTicks yearTimestamps |
@@ -333,6 +333,24 @@ npm run dev
 
 **次にやること**
 追加データ確定後にtest_cases_v2.mdを完成させ、npx jest v2-calculator.test.tsを再実行
+
+---
+
+## 2026-07-03 / STEP V完結 / 5社検証データ確定・テスト全通過 / 完了
+
+**やったこと**
+- 5社（金下建設1897・三共生興8018・東京都競馬9672・新日本建設1879・岡谷鋼機7485）の投資有価証券・非支配株主持分を含む全13財務項目を、有価証券報告書/決算短信の一次資料から確定
+- 現金及び預金・時価総額・純利益（実績）は各社ともIR BANK・Yahoo!ファイナンス・株探・EDINET等の2ソース以上で突き合わせ、一致を確認（時価総額の基準日株価の時刻差は前営業日終値に統一して解決）
+- docs/test_cases_v2.md を完成（5社×13項目＋出典URL＋spec_v2.md 2章の式による手計算値）
+- __tests__/v2-calculator.test.ts のTODOコメントを展開し、TEST_CASES配列（5社分）を実装。it.eachで割安度・実質的PERの±2%検証を追加
+
+**自己検証結果**
+- [x] `npx jest __tests__/v2-calculator.test.ts` 26件全通過（既存16件＋新規10件＝割安度5件・実質的PER5件）
+- [x] ±2%超過なし（転記ミス・パーサーのバグとも発生せず、初回実行で全通過）
+- [x] 5社とも現金及び預金・時価総額・純利益は2ソース以上一致確認済みとtest_cases_v2.mdに明記
+
+**次にやること**
+なし（v2完成条件チェックリストの「検証保留」を解消）
 
 ---
 

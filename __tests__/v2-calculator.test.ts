@@ -164,9 +164,119 @@ describe('誤差±2%検証ハーネス（test_cases_v2.md用）', () => {
     expect(isWithin2Pct(1.021, 1.0)).toBe(false)   // 2.1%差 → NG
   })
 
-  // TODO: test_cases_v2.md が配置されたら以下を展開してデータを埋める
-  // it.each(TEST_CASES)('$company_name: 割安度誤差±2%以内', ({ discount_ratio_expected, ...financial }) => {
-  //   const result = calcDiscountRatio(financial, financial.market_cap)
-  //   expect(isWithin2Pct(result.discount_ratio!, discount_ratio_expected)).toBe(true)
-  // })
+  // docs/test_cases_v2.md の5社データ（2026-07-03、2ソース以上でクロス検証済み）
+  const TEST_CASES: Array<
+    V2FinancialInput & {
+      company_name: string
+      market_cap: number
+      discount_ratio_expected: number
+      real_per_expected: number
+    }
+  > = [
+    {
+      company_name: '金下建設(1897)',
+      cash_and_equivalents: 8_925_000,
+      securities_holdings: 600_000,
+      investment_securities: 8_378_000,
+      short_term_loans: 0,
+      current_long_term_loans: 0,
+      current_bonds_payable: 0,
+      commercial_paper: 0,
+      bonds_payable: 0,
+      long_term_loans: 0,
+      minority_interests: 366_000,
+      operating_income: 99_000,
+      net_income_actual: 236_000,
+      net_income_forecast: 200_000,
+      market_cap: 12_600_045,
+      discount_ratio_expected: 1.391822,
+      real_per_expected: 15.38,
+    },
+    {
+      company_name: '三共生興(8018)',
+      cash_and_equivalents: 10_786_000,
+      securities_holdings: 999_000,
+      investment_securities: 38_103_000,
+      short_term_loans: 3_620_000,
+      current_long_term_loans: 666_000,
+      current_bonds_payable: 0,
+      commercial_paper: 0,
+      bonds_payable: 0,
+      long_term_loans: 1_570_000,
+      minority_interests: 362_000,
+      operating_income: 750_000,
+      net_income_actual: 2_069_000,
+      net_income_forecast: 2_000_000,
+      market_cap: 36_800_000,
+      discount_ratio_expected: 1.186685,
+      real_per_expected: 15.44,
+    },
+    {
+      company_name: '東京都競馬(9672)',
+      cash_and_equivalents: 17_466_665,
+      securities_holdings: 4_400_000,
+      investment_securities: 2_665_683,
+      short_term_loans: 16_600,
+      current_long_term_loans: 1_700_000,
+      current_bonds_payable: 10_000_000,
+      commercial_paper: 0,
+      bonds_payable: 0,
+      long_term_loans: 5_750_000,
+      minority_interests: 141_233,
+      operating_income: 15_414_135,
+      net_income_actual: 10_461_646,
+      net_income_forecast: 10_792_000,
+      market_cap: 134_526_451,
+      discount_ratio_expected: 0.051476,
+      real_per_expected: 12.06,
+    },
+    {
+      company_name: '新日本建設(1879)',
+      cash_and_equivalents: 95_824_000,
+      securities_holdings: 0,
+      investment_securities: 1_972_000,
+      short_term_loans: 0,
+      current_long_term_loans: 0,
+      current_bonds_payable: 0,
+      commercial_paper: 0,
+      bonds_payable: 0,
+      long_term_loans: 0,
+      minority_interests: 0,
+      operating_income: 20_405_000,
+      net_income_actual: 15_224_000,
+      net_income_forecast: 17_500_000,
+      market_cap: 129_593_841,
+      discount_ratio_expected: 0.754625,
+      real_per_expected: 1.93,
+    },
+    {
+      company_name: '岡谷鋼機(7485)',
+      cash_and_equivalents: 23_467_000,
+      securities_holdings: 0,
+      investment_securities: 321_926_000,
+      short_term_loans: 124_998_000,
+      current_long_term_loans: 0,
+      current_bonds_payable: 0,
+      commercial_paper: 0,
+      bonds_payable: 0,
+      long_term_loans: 36_032_000,
+      minority_interests: 21_417_000,
+      operating_income: 40_457_000,
+      net_income_actual: 30_506_000,
+      net_income_forecast: 28_000_000,
+      market_cap: 187_984_800,
+      discount_ratio_expected: 0.866783,
+      real_per_expected: 11.63,
+    },
+  ]
+
+  it.each(TEST_CASES)('$company_name: 割安度誤差±2%以内', ({ discount_ratio_expected, real_per_expected, market_cap, company_name, ...financial }) => {
+    const result = calcDiscountRatio(financial, market_cap)
+    expect(isWithin2Pct(result.discount_ratio!, discount_ratio_expected)).toBe(true)
+  })
+
+  it.each(TEST_CASES)('$company_name: 実質的PER誤差±2%以内', ({ discount_ratio_expected, real_per_expected, market_cap, company_name, ...financial }) => {
+    const result = calcRealPER(financial, market_cap)
+    expect(isWithin2Pct(result.real_per!, real_per_expected)).toBe(true)
+  })
 })
