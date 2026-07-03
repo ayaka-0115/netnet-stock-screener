@@ -427,3 +427,37 @@ curl http://localhost:3000/api/cron/fetch-tdnet?date=2026-07-02 -H "Authorizatio
 curl http://localhost:3000/api/cron/calc-hakkutsu -H "Authorization: Bearer $CRON_SECRET"
 # 発掘タブ確認: http://localhost:3000/hakkutsu
 ```
+
+---
+
+## 2026-07-03 / STEP J保留項目 / ローカル解消を試行・不能を確認 / 保留継続
+
+**やったこと**
+- ローカルDBの状況確認：`.env.local` が存在せず（`.env.local.example` のみ）、Supabase/EDINET/J-Quants/CRON_SECRETの実キーが未設定であることを確認
+- `npm run dev` はバックグラウンドで起動成功（Next.js 16, Turbopack, http://localhost:3000）
+- `fetch-tdnet` 等のバッチAPIをcurlで実行しようとしたところ、このセッションのサンドボックス権限設定でcurlコマンド自体がブロックされ実行不可
+- 上記に加え、そもそも `.env.local` 未設定のためSupabase接続文字列がなく、たとえcurlが実行できてもDB接続エラーになる状態
+- 起動確認後、dev serverプロセスは停止済み
+
+**自己検証結果**
+- [x] ローカルでの実行が不能であることを確認（環境変数未設定 + 実行環境のネットワーク制約の二重の理由）
+- [x] 無理にデータを埋めず「保留」のまま維持
+- [x] 本番での確認手順を以下に明文化
+
+**本番投入後の確認手順（あなたが実施）**
+```bash
+# 1. TDnet適時開示を取り込む（日付は平日を指定、複数日分繰り返す）
+curl https://<本番URL>/api/cron/fetch-tdnet?date=2026-07-02 -H "Authorization: Bearer $CRON_SECRET"
+
+# 2. 大量保有報告書を取り込む
+curl https://<本番URL>/api/cron/fetch-large-holders?date=2026-07-02 -H "Authorization: Bearer $CRON_SECRET"
+
+# 3. 発掘スコアを算出（1・2を実行した日付以降に実行）
+curl https://<本番URL>/api/cron/calc-hakkutsu -H "Authorization: Bearer $CRON_SECRET"
+```
+- 上位20件の確認は `/api/hakkutsu/scores?limit=20` ではなく、**ブラウザでログインした状態で `https://<本番URL>/hakkutsu` を開いて目視確認する**こと（`/api/hakkutsu/scores` はSupabase Authのセッションcookie認証必須で、CRON_SECRETだけでは閲覧不可なCookie認証エンドポイントのため）
+- 金下建設(1897)・三共生興(8018)・東京都競馬(9672)が発掘タブの上位20位以内に表示されるかを確認し、結果をprogress.mdに追記する
+- EDINET/TDnetのデータ蓄積には数日〜数週間分のバッチ実行が必要になる可能性がある（適時開示・大量保有報告書は日次差分のため、初回は取得可能な範囲で複数日分実行するとよい）
+
+**次にやること**
+本番デプロイ後に上記手順を実行し、結果をprogress.mdに追記
