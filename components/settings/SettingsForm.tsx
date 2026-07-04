@@ -39,11 +39,9 @@ const DEFAULTS: Settings = {
 export function SettingsForm({
   userId,
   initialSettings,
-  isPro = false,
 }: {
   userId: string
   initialSettings: Partial<Settings>
-  isPro?: boolean
 }) {
   const [settings, setSettings] = useState<Settings>({ ...DEFAULTS, ...initialSettings })
   const [saved, setSaved] = useState(false)
@@ -153,11 +151,6 @@ export function SettingsForm({
       {/* 通知設定 */}
       <section className="rounded-lg border border-gray-200 bg-white p-4">
         <h2 className="mb-3 text-sm font-semibold text-gray-800">通知設定</h2>
-        {!isPro && (
-          <p className="mb-3 rounded bg-amber-50 px-3 py-2 text-xs text-amber-700 border border-amber-200">
-            メール通知はプロプランの機能です。
-          </p>
-        )}
         <div className="space-y-3">
           <div className="flex items-center gap-3">
             <input
@@ -165,7 +158,6 @@ export function SettingsForm({
               id="notification_enabled"
               checked={settings.notification_enabled}
               onChange={(e) => update('notification_enabled', e.target.checked)}
-              disabled={!isPro}
               className="h-4 w-4 rounded border-gray-300 text-blue-600 disabled:opacity-50"
             />
             <label htmlFor="notification_enabled" className="text-sm text-gray-700">
@@ -182,7 +174,6 @@ export function SettingsForm({
                   value={settings.notification_email}
                   onChange={(e) => update('notification_email', e.target.value)}
                   placeholder="example@mail.com"
-                  disabled={!isPro}
                   className="w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none disabled:opacity-50"
                 />
               </div>
@@ -197,7 +188,6 @@ export function SettingsForm({
                   step="0.1"
                   value={settings.discount_ratio_threshold}
                   onChange={(e) => update('discount_ratio_threshold', parseFloat(e.target.value))}
-                  disabled={!isPro}
                   className="w-24 rounded-md border border-gray-300 px-2 py-1 text-sm text-right focus:border-blue-500 focus:outline-none disabled:opacity-50"
                 />
                 <p className="mt-1 text-xs text-gray-400">デフォルト: 1.0（現金が時価総額を超えた銘柄）</p>
