@@ -26,7 +26,8 @@ export async function middleware(request: NextRequest) {
   const isProtected = pathname.startsWith('/ranking') ||
     pathname.startsWith('/stock') ||
     pathname.startsWith('/watchlist') ||
-    pathname.startsWith('/settings')
+    pathname.startsWith('/settings') ||
+    pathname.startsWith('/hakkutsu')
 
   if (isProtected && !user) {
     return NextResponse.redirect(new URL('/login', request.url))
