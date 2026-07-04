@@ -33,30 +33,47 @@ export async function GET(request: Request) {
     const testMode = url.searchParams.get('test') === '1'
     const targetDate = url.searchParams.get('date') || new Date().toISOString().split('T')[0]
 
-    // --- 全銘柄のv2スクリーニング結果取得（フィルタ通過のみ）---
-    let screenQuery = supabase
-      .from('screening_results')
-      .select(`
-        company_id,
-        discount_ratio,
-        real_per,
-        market_cap,
-        companies!inner (
-          id,
-          securities_code
-        )
-      `)
-      .eq('date', targetDate)
-      .eq('preset_name', 'v2')
-      .eq('is_filter_pass', true)
-      .eq('is_calculation_possible', true)
-      .not('discount_ratio', 'is', null)
+    // --- 全銘柄のv2スクリーニング結果取得（フィルタ通過のみ、PostgRESTのデフォルト行数上限を超えるためページング）---
+    type ScreeningRow = {
+      company_id: string
+      discount_ratio: number | null
+      real_per: number | null
+      market_cap: number | null
+      companies: { id: string; securities_code: string | null } | { id: string; securities_code: string | null }[]
+    }
+    let screenings: ScreeningRow[] = []
 
-    if (testMode) screenQuery = screenQuery.limit(20)
+    if (testMode) {
+      const { data, error: scrErr } = await supabase
+        .from('screening_results')
+        .select(`company_id, discount_ratio, real_per, market_cap, companies!inner (id, securities_code)`)
+        .eq('date', targetDate)
+        .eq('preset_name', 'v2')
+        .eq('is_filter_pass', true)
+        .eq('is_calculation_possible', true)
+        .not('discount_ratio', 'is', null)
+        .limit(20)
+      if (scrErr) throw scrErr
+      screenings = data ?? []
+    } else {
+      const PAGE_SIZE = 1000
+      for (let offset = 0; ; offset += PAGE_SIZE) {
+        const { data, error: scrErr } = await supabase
+          .from('screening_results')
+          .select(`company_id, discount_ratio, real_per, market_cap, companies!inner (id, securities_code)`)
+          .eq('date', targetDate)
+          .eq('preset_name', 'v2')
+          .eq('is_filter_pass', true)
+          .eq('is_calculation_possible', true)
+          .not('discount_ratio', 'is', null)
+          .range(offset, offset + PAGE_SIZE - 1)
+        if (scrErr) throw scrErr
+        screenings = screenings.concat(data ?? [])
+        if (!data || data.length < PAGE_SIZE) break
+      }
+    }
 
-    const { data: screenings, error: scrErr } = await screenQuery
-    if (scrErr) throw scrErr
-    if (!screenings || screenings.length === 0) {
+    if (screenings.length === 0) {
       return NextResponse.json({ message: 'No screening data', date: targetDate })
     }
 

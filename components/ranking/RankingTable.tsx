@@ -18,6 +18,14 @@ function fmtPer(v: number | null): string {
   return v.toFixed(1) + '倍'
 }
 
+// 予想純利益を開示していない企業が大半のため、real_per（予想ベース）がnullの場合は
+// real_per_actual（実績ベース）を表示する。実績ベースの場合は「実績」と付記する。
+function fmtRealPer(row: RankingRow): string {
+  if (row.real_per !== null) return fmtPer(row.real_per)
+  if (row.real_per_actual !== null) return `${fmtPer(row.real_per_actual)}（実績）`
+  return '—'
+}
+
 function fmtDiscount(v: number | null): string {
   if (v === null) return '—'
   return v.toFixed(2)
@@ -26,7 +34,7 @@ function fmtDiscount(v: number | null): string {
 function primaryValue(row: RankingRow, tab: RankingTab): string {
   switch (tab) {
     case 'discount_ratio': return fmtDiscount(row.discount_ratio)
-    case 'real_per':       return fmtPer(row.real_per)
+    case 'real_per':       return fmtRealPer(row)
     case 'normal_per':     return fmtPer(row.normal_per)
     case 'pbr':            return fmtRatio(row.pbr)
     case 'ytd_low':
@@ -103,7 +111,7 @@ export function RankingTable({ rows, tab, isPro }: Props) {
                 {fmtDiscount(row.discount_ratio)}
               </td>
               <td className="px-3 py-2 text-right text-xs text-gray-600 hidden sm:table-cell">
-                {fmtPer(row.real_per)}
+                {fmtRealPer(row)}
               </td>
               <td className="px-3 py-2 text-right text-xs text-gray-600 hidden lg:table-cell">
                 {row.market_cap ? formatBillion(row.market_cap) : '—'}

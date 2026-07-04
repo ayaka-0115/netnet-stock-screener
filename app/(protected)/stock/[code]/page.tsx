@@ -83,8 +83,8 @@ export default async function StockDetailPage({
           note="≧1.0 で保有現金が時価総額超"
         />
         <MetricCard
-          label="実質的PER（予想）"
-          value={fmt(stock.real_per, 1, '倍')}
+          label={stock.real_per !== null ? '実質的PER（予想）' : '実質的PER（実績）'}
+          value={fmt(stock.real_per ?? stock.real_per_actual, 1, '倍')}
         />
         <MetricCard
           label="通常PER"
@@ -262,7 +262,7 @@ export default async function StockDetailPage({
           </div>
           <div className="flex gap-2">
             <dt className="shrink-0 text-gray-400">株価データ</dt>
-            <dd>J-Quants API（無料プラン：約12週遅延）</dd>
+            <dd>J-Quants API</dd>
           </div>
         </dl>
       </section>

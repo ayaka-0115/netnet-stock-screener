@@ -132,7 +132,7 @@ export function LynchChart({ data, settings, targetPrice, priceRange, companyNam
       {priceRange?.earliest && (
         <p className="mb-1 text-xs text-gray-400">
           株価データ: {priceRange.earliest} 〜 {priceRange.latest ?? '最新'}
-          （J-Quants無料プラン・約12週遅延）
+          （J-Quants API）
         </p>
       )}
 

@@ -25,17 +25,32 @@ export async function GET(request: Request) {
     const testMode = url.searchParams.get('test') === '1'
     const targetDate = url.searchParams.get('date') || new Date().toISOString().split('T')[0]
 
-    // 当日の株価データが存在する全銘柄を取得
-    let priceQuery = supabase
-      .from('prices')
-      .select('company_id, close_price, market_cap, pbr, date')
-      .eq('date', targetDate)
-      .not('market_cap', 'is', null)
+    // 当日の株価データが存在する全銘柄を取得（PostgRESTのデフォルト行数上限を超えるためページング）
+    let priceData: { company_id: string; close_price: number | null; market_cap: number | null; pbr: number | null; date: string }[] = []
 
-    if (testMode) priceQuery = priceQuery.limit(10)
-
-    const { data: priceData, error: priceError } = await priceQuery
-    if (priceError) throw priceError
+    if (testMode) {
+      const { data, error: priceError } = await supabase
+        .from('prices')
+        .select('company_id, close_price, market_cap, pbr, date')
+        .eq('date', targetDate)
+        .not('market_cap', 'is', null)
+        .limit(10)
+      if (priceError) throw priceError
+      priceData = data ?? []
+    } else {
+      const PAGE_SIZE = 1000
+      for (let offset = 0; ; offset += PAGE_SIZE) {
+        const { data, error: priceError } = await supabase
+          .from('prices')
+          .select('company_id, close_price, market_cap, pbr, date')
+          .eq('date', targetDate)
+          .not('market_cap', 'is', null)
+          .range(offset, offset + PAGE_SIZE - 1)
+        if (priceError) throw priceError
+        priceData = priceData.concat(data ?? [])
+        if (!data || data.length < PAGE_SIZE) break
+      }
+    }
 
     console.log(`Screening v2: ${priceData?.length} companies with prices for ${targetDate}`)
 
@@ -53,7 +68,7 @@ export async function GET(request: Request) {
             short_term_loans, current_long_term_loans, current_bonds_payable,
             commercial_paper, bonds_payable, long_term_loans,
             minority_interests, operating_income, net_sales,
-            net_income_actual, bps_actual,
+            net_income_actual, net_income_forecast, bps_actual,
             is_calculation_possible
           `)
           .eq('company_id', price.company_id)
@@ -78,7 +93,7 @@ export async function GET(request: Request) {
           minority_interests: financial?.minority_interests ?? null,
           operating_income: financial?.operating_income ?? null,
           net_income_actual: financial?.net_income_actual ?? null,
-          net_income_forecast: null, // 四半期予想は別途取得（将来拡張）
+          net_income_forecast: financial?.net_income_forecast ?? null,
         }
 
         const screening = calcV2Screening(

@@ -7,6 +7,14 @@ function fmtDiscount(v: number | null): string {
   return v.toFixed(2)
 }
 
+// 予想純利益を開示していない企業が大半のため、real_per（予想ベース）がnullの場合は
+// real_per_actual（実績ベース）にフォールバックする
+function fmtRealPer(row: RankingRow): string {
+  if (row.real_per !== null) return row.real_per.toFixed(1) + '倍'
+  if (row.real_per_actual !== null) return row.real_per_actual.toFixed(1) + '倍（実績）'
+  return '—'
+}
+
 export function StockCard({ row, rank }: { row: RankingRow; rank: number }) {
   const code = row.securities_code || row.company_id
 
@@ -46,7 +54,7 @@ export function StockCard({ row, rank }: { row: RankingRow; rank: number }) {
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-gray-600">
         <div>
           <span className="text-gray-400">実質的PER </span>
-          {row.real_per !== null ? row.real_per.toFixed(1) + '倍' : '—'}
+          {fmtRealPer(row)}
         </div>
         <div>
           <span className="text-gray-400">時価総額 </span>

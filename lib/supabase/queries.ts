@@ -18,7 +18,8 @@ export interface RankingRow {
   market: string | null
   // v2指標
   discount_ratio: number | null
-  real_per: number | null
+  real_per: number | null           // 予想純利益ベース（未開示企業はnull）
+  real_per_actual: number | null    // 実績純利益ベース（フォールバック表示用）
   normal_per: number | null
   nopat: number | null
   is_filter_pass: boolean
@@ -120,12 +121,18 @@ export async function getRankingData(
     return getRankingByPrice(targetDate, tab, limit)
   }
 
+  // 実質的PERタブは予想純利益（real_per）が未開示の企業がほとんどのため、
+  // 実績純利益ベース（real_per_actual）へのフォールバックを許容してDB側フィルタを緩める。
+  // ソートは取得後にJS側で「予想優先・なければ実績」の実効値で行う。
+  const isRealPerTab = tab === 'real_per'
+
   let query = supabase
     .from('screening_results')
     .select(`
       company_id,
       discount_ratio,
       real_per,
+      real_per_actual,
       normal_per,
       nopat,
       is_filter_pass,
@@ -143,15 +150,19 @@ export async function getRankingData(
     .eq('preset_name', 'v2')
     .eq('is_calculation_possible', true)
     .eq('is_filter_pass', true)
-    .not(filterNotNull, 'is', null)
-    .order(column, { ascending })
 
-  if (limit) query = query.limit(limit)
+  if (isRealPerTab) {
+    query = query.or('real_per.not.is.null,real_per_actual.not.is.null')
+  } else {
+    query = query.not(filterNotNull, 'is', null).order(column, { ascending })
+  }
+
+  if (limit && !isRealPerTab) query = query.limit(limit)
 
   const { data, error } = await query
   if (error) throw error
 
-  return (data ?? []).map((row) => {
+  let rows = (data ?? []).map((row) => {
     const co = (Array.isArray(row.companies) ? row.companies[0] : row.companies) as unknown as CompanyJoin
     return {
       company_id: row.company_id,
@@ -160,6 +171,7 @@ export async function getRankingData(
       market: co?.market ?? null,
       discount_ratio: row.discount_ratio,
       real_per: row.real_per,
+      real_per_actual: row.real_per_actual,
       normal_per: row.normal_per,
       nopat: row.nopat,
       is_filter_pass: row.is_filter_pass,
@@ -171,6 +183,15 @@ export async function getRankingData(
       close_price: null,
     }
   })
+
+  if (isRealPerTab) {
+    rows = rows.sort(
+      (a, b) => (a.real_per ?? a.real_per_actual ?? Infinity) - (b.real_per ?? b.real_per_actual ?? Infinity)
+    )
+    if (limit) rows = rows.slice(0, limit)
+  }
+
+  return rows
 }
 
 async function getRankingByPrice(
@@ -228,7 +249,7 @@ async function getRankingByPrice(
   // screening_resultsとのJOINは2回クエリで代替
   const { data: screenings } = await supabase
     .from('screening_results')
-    .select('company_id, discount_ratio, real_per, normal_per, nopat, is_filter_pass, is_new_filter_pass, is_low_precision, market_cap')
+    .select('company_id, discount_ratio, real_per, real_per_actual, normal_per, nopat, is_filter_pass, is_new_filter_pass, is_low_precision, market_cap')
     .eq('date', date)
     .eq('preset_name', 'v2')
     .in('company_id', ids)
@@ -245,6 +266,7 @@ async function getRankingByPrice(
       market: co?.market ?? null,
       discount_ratio: scr?.discount_ratio ?? null,
       real_per: scr?.real_per ?? null,
+      real_per_actual: scr?.real_per_actual ?? null,
       normal_per: scr?.normal_per ?? null,
       nopat: scr?.nopat ?? null,
       is_filter_pass: scr?.is_filter_pass ?? true,
