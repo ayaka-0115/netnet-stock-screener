@@ -1,38 +1,42 @@
 import AdmZip from 'adm-zip'
 import { parseXbrlFromZip, parseXbrlV2FromZip } from '@/lib/edinet/xbrl-parser'
 
-function makeXbrlZip(xbrlContent: string): Buffer {
+interface CsvRow {
+  elementId: string
+  contextId: string
+  value: string
+  unitId?: string // 既定は'JPY'（金額・円）。1株指標は'JPYPerShares'、株式数は'shares'
+}
+
+// EDINET実データ形式（UTF-16LE・タブ区切り・ダブルクォート囲み）を再現するヘルパー
+// ユニットID=JPYの金額は生の円単位（パーサー側で千円に変換される想定）
+function makeCsvZip(rows: CsvRow[], fileName = 'XBRL_TO_CSV/jpcrp030000-asr-001_E00000-000_test.csv'): Buffer {
+  const header = '"要素ID"\t"項目名"\t"コンテキストID"\t"相対年度"\t"連結・個別"\t"期間・時点"\t"ユニットID"\t"単位"\t"値"'
+  const lines = rows.map(
+    (r) => `"${r.elementId}"\t"項目名"\t"${r.contextId}"\t"当期"\t"連結"\t"期間"\t"${r.unitId ?? 'JPY'}"\t"円"\t"${r.value}"`
+  )
+  const csvText = '﻿' + [header, ...lines].join('\n')
   const zip = new AdmZip()
-  zip.addFile('test.xbrl', Buffer.from(xbrlContent, 'utf-8'))
+  zip.addFile(fileName, Buffer.from(csvText, 'utf16le'))
   return zip.toBuffer()
 }
 
-const SAMPLE_JGAAP_XBRL = `<?xml version="1.0" encoding="UTF-8"?>
-<xbrl xmlns="http://www.xbrl.org/2003/instance"
-      xmlns:jppfs_cor="http://xbrl.ifrs.org/taxonomy/2014-03-05/jppfs_cor"
-      xmlns:iso4217="http://www.xbrl.org/2003/iso4217"
-      xmlns:xbrli="http://www.xbrl.org/2003/instance">
-  <context id="CurrentYearInstant">
-    <entity><identifier>0001</identifier></entity>
-    <period><instant>2024-03-31</instant></period>
-  </context>
-  <context id="CurrentYearInstant_NonConsolidatedMember">
-    <entity><identifier>0001</identifier></entity>
-    <period><instant>2024-03-31</instant></period>
-  </context>
-  <jppfs_cor:CashAndDeposits contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">5000000</jppfs_cor:CashAndDeposits>
-  <jppfs_cor:NotesAndAccountsReceivableTrade contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">3000000</jppfs_cor:NotesAndAccountsReceivableTrade>
-  <jppfs_cor:InventoriesTotal contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">2000000</jppfs_cor:InventoriesTotal>
-  <jppfs_cor:OtherCurrentAssets contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">1000000</jppfs_cor:OtherCurrentAssets>
-  <jppfs_cor:InvestmentSecurities contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">500000</jppfs_cor:InvestmentSecurities>
-  <jppfs_cor:Liabilities contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">4000000</jppfs_cor:Liabilities>
-  <jppfs_cor:Assets contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">12000000</jppfs_cor:Assets>
-  <jppfs_cor:NetAssets contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">8000000</jppfs_cor:NetAssets>
-</xbrl>`
+// 値は生の円単位（EDINET実データに準拠）。パーサーは千円に変換して返す想定なので、
+// 例えば'5000000000'（50億円）→期待値は5000000（千円）
+const SAMPLE_JGAAP_ROWS: CsvRow[] = [
+  { elementId: 'jppfs_cor:CashAndDeposits', contextId: 'CurrentYearInstant', value: '5000000000' },
+  { elementId: 'jppfs_cor:NotesAndAccountsReceivableTrade', contextId: 'CurrentYearInstant', value: '3000000000' },
+  { elementId: 'jppfs_cor:InventoriesTotal', contextId: 'CurrentYearInstant', value: '2000000000' },
+  { elementId: 'jppfs_cor:OtherCurrentAssets', contextId: 'CurrentYearInstant', value: '1000000000' },
+  { elementId: 'jppfs_cor:InvestmentSecurities', contextId: 'CurrentYearInstant', value: '500000000' },
+  { elementId: 'jppfs_cor:Liabilities', contextId: 'CurrentYearInstant', value: '4000000000' },
+  { elementId: 'jppfs_cor:Assets', contextId: 'CurrentYearInstant', value: '12000000000' },
+  { elementId: 'jppfs_cor:NetAssets', contextId: 'CurrentYearInstant', value: '8000000000' },
+]
 
 describe('parseXbrlFromZip', () => {
-  it('J-GAAPのXBRLから財務データを正しく抽出する', () => {
-    const buffer = makeXbrlZip(SAMPLE_JGAAP_XBRL)
+  it('J-GAAPのCSVから財務データを正しく抽出し、円単位を千円に変換する', () => {
+    const buffer = makeCsvZip(SAMPLE_JGAAP_ROWS)
     const result = parseXbrlFromZip(buffer)
 
     expect(result.is_calculation_possible).toBe(true)
@@ -46,9 +50,30 @@ describe('parseXbrlFromZip', () => {
     expect(result.total_equity).toBe(8000000)
   })
 
-  it('XBRLファイルがない場合は算出不能フラグが立つ', () => {
+  it('連結の値がある場合は個別より連結を優先する', () => {
+    const rows: CsvRow[] = [
+      { elementId: 'jppfs_cor:CashAndDeposits', contextId: 'CurrentYearInstant_NonConsolidatedMember', value: '1000000000' },
+      { elementId: 'jppfs_cor:CashAndDeposits', contextId: 'CurrentYearInstant', value: '9000000000' },
+      { elementId: 'jppfs_cor:Liabilities', contextId: 'CurrentYearInstant', value: '1000000000' },
+    ]
+    const buffer = makeCsvZip(rows)
+    const result = parseXbrlFromZip(buffer)
+    expect(result.cash_and_equivalents).toBe(9000000)
+  })
+
+  it('連結の値がなければ個別の値にフォールバックする', () => {
+    const rows: CsvRow[] = [
+      { elementId: 'jppfs_cor:CashAndDeposits', contextId: 'CurrentYearInstant_NonConsolidatedMember', value: '1000000000' },
+      { elementId: 'jppfs_cor:Liabilities', contextId: 'CurrentYearInstant', value: '1000000000' },
+    ]
+    const buffer = makeCsvZip(rows)
+    const result = parseXbrlFromZip(buffer)
+    expect(result.cash_and_equivalents).toBe(1000000)
+  })
+
+  it('CSVファイルがない場合は算出不能フラグが立つ', () => {
     const zip = new AdmZip()
-    zip.addFile('readme.txt', Buffer.from('no xbrl here'))
+    zip.addFile('readme.txt', Buffer.from('no csv here'))
     const buffer = zip.toBuffer()
 
     const result = parseXbrlFromZip(buffer)
@@ -57,16 +82,8 @@ describe('parseXbrlFromZip', () => {
   })
 
   it('必須項目（総負債）が欠損している場合は算出不能フラグが立つ', () => {
-    const xbrl = `<?xml version="1.0" encoding="UTF-8"?>
-<xbrl xmlns="http://www.xbrl.org/2003/instance"
-      xmlns:jppfs_cor="http://xbrl.ifrs.org/taxonomy/2014-03-05/jppfs_cor">
-  <context id="CurrentYearInstant">
-    <entity><identifier>0001</identifier></entity>
-    <period><instant>2024-03-31</instant></period>
-  </context>
-  <jppfs_cor:CashAndDeposits contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">1000000</jppfs_cor:CashAndDeposits>
-</xbrl>`
-    const buffer = makeXbrlZip(xbrl)
+    const rows: CsvRow[] = [{ elementId: 'jppfs_cor:CashAndDeposits', contextId: 'CurrentYearInstant', value: '1000000000' }]
+    const buffer = makeCsvZip(rows)
     const result = parseXbrlFromZip(buffer)
 
     expect(result.is_calculation_possible).toBe(false)
@@ -80,48 +97,46 @@ describe('parseXbrlFromZip', () => {
     expect(result.is_calculation_possible).toBe(false)
     expect(result.calculation_impossible_reason).toContain('ZIP')
   })
+
+  it('監査報告書CSV(jpaud-)ではなく本表CSV(-asr-)を優先して読む', () => {
+    const zip = new AdmZip()
+    const header = '"要素ID"\t"項目名"\t"コンテキストID"\t"相対年度"\t"連結・個別"\t"期間・時点"\t"ユニットID"\t"単位"\t"値"'
+    const auditCsv = '﻿' + [header, '"jppfs_cor:Assets"\t"x"\t"CurrentYearInstant"\t"当期"\t"連結"\t"期間"\t"JPY"\t"円"\t"999"'].join('\n')
+    zip.addFile('XBRL_TO_CSV/jpaud-aai-cc-001_test.csv', Buffer.from(auditCsv, 'utf16le'))
+    const mainRows = [...SAMPLE_JGAAP_ROWS]
+    const mainCsvBuffer = makeCsvZip(mainRows)
+    const mainZip = new AdmZip(mainCsvBuffer)
+    for (const e of mainZip.getEntries()) {
+      zip.addFile(e.entryName, e.getData())
+    }
+
+    const result = parseXbrlFromZip(zip.toBuffer())
+    expect(result.total_assets).toBe(12000000)
+  })
 })
 
-// v2フィールドを含むサンプルXBRL
-const SAMPLE_JGAAP_V2_XBRL = `<?xml version="1.0" encoding="UTF-8"?>
-<xbrl xmlns="http://www.xbrl.org/2003/instance"
-      xmlns:jppfs_cor="http://xbrl.ifrs.org/taxonomy/2014-03-05/jppfs_cor"
-      xmlns:iso4217="http://www.xbrl.org/2003/iso4217">
-  <context id="CurrentYearInstant">
-    <entity><identifier>0001</identifier></entity>
-    <period><instant>2024-03-31</instant></period>
-  </context>
-  <context id="CurrentYearDuration">
-    <entity><identifier>0001</identifier></entity>
-    <period><startDate>2023-04-01</startDate><endDate>2024-03-31</endDate></period>
-  </context>
-  <!-- v1フィールド -->
-  <jppfs_cor:CashAndDeposits contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">10000000</jppfs_cor:CashAndDeposits>
-  <jppfs_cor:InvestmentSecurities contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">3000000</jppfs_cor:InvestmentSecurities>
-  <jppfs_cor:Liabilities contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">5000000</jppfs_cor:Liabilities>
-  <jppfs_cor:Assets contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">20000000</jppfs_cor:Assets>
-  <jppfs_cor:NetAssets contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">15000000</jppfs_cor:NetAssets>
-  <!-- v2フィールド -->
-  <jppfs_cor:SecuritiesHeld contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">2000000</jppfs_cor:SecuritiesHeld>
-  <jppfs_cor:ShortTermLoansPayable contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">500000</jppfs_cor:ShortTermLoansPayable>
-  <jppfs_cor:LongTermLoansPayable contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">1500000</jppfs_cor:LongTermLoansPayable>
-  <jppfs_cor:BondsPayable contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">1000000</jppfs_cor:BondsPayable>
-  <jppfs_cor:NoncontrollingInterests contextRef="CurrentYearInstant" unitRef="JPY" decimals="-3">300000</jppfs_cor:NoncontrollingInterests>
-  <jppfs_cor:OperatingIncome contextRef="CurrentYearDuration" unitRef="JPY" decimals="-3">2000000</jppfs_cor:OperatingIncome>
-  <jppfs_cor:NetSales contextRef="CurrentYearDuration" unitRef="JPY" decimals="-3">25000000</jppfs_cor:NetSales>
-  <jppfs_cor:ProfitAttributableToOwnersOfParent contextRef="CurrentYearDuration" unitRef="JPY" decimals="-3">1200000</jppfs_cor:ProfitAttributableToOwnersOfParent>
-  <jppfs_cor:BasicEarningsLossPerShare contextRef="CurrentYearDuration" unitRef="JPY" decimals="2">120.50</jppfs_cor:BasicEarningsLossPerShare>
-  <jppfs_cor:BookValuePerShare contextRef="CurrentYearInstant" unitRef="JPY" decimals="2">850.00</jppfs_cor:BookValuePerShare>
-  <jppfs_cor:DividendPaidPerShareOfCommonStock contextRef="CurrentYearDuration" unitRef="JPY" decimals="2">30.00</jppfs_cor:DividendPaidPerShareOfCommonStock>
-</xbrl>`
+const SAMPLE_JGAAP_V2_ROWS: CsvRow[] = [
+  ...SAMPLE_JGAAP_ROWS,
+  { elementId: 'jppfs_cor:SecuritiesHeld', contextId: 'CurrentYearInstant', value: '2000000000' },
+  { elementId: 'jppfs_cor:ShortTermLoansPayable', contextId: 'CurrentYearInstant', value: '500000000' },
+  { elementId: 'jppfs_cor:LongTermLoansPayable', contextId: 'CurrentYearInstant', value: '1500000000' },
+  { elementId: 'jppfs_cor:BondsPayable', contextId: 'CurrentYearInstant', value: '1000000000' },
+  { elementId: 'jppfs_cor:NoncontrollingInterests', contextId: 'CurrentYearInstant', value: '300000000' },
+  { elementId: 'jppfs_cor:OperatingIncome', contextId: 'CurrentYearDuration', value: '2000000000' },
+  { elementId: 'jppfs_cor:NetSales', contextId: 'CurrentYearDuration', value: '25000000000' },
+  { elementId: 'jppfs_cor:ProfitAttributableToOwnersOfParent', contextId: 'CurrentYearDuration', value: '1200000000' },
+  { elementId: 'jppfs_cor:BasicEarningsLossPerShare', contextId: 'CurrentYearDuration', value: '120.5', unitId: 'JPYPerShares' },
+  { elementId: 'jppfs_cor:BookValuePerShare', contextId: 'CurrentYearInstant', value: '850', unitId: 'JPYPerShares' },
+  { elementId: 'jppfs_cor:DividendPaidPerShareOfCommonStock', contextId: 'CurrentYearDuration', value: '30', unitId: 'JPYPerShares' },
+]
 
 describe('parseXbrlV2FromZip', () => {
-  it('v2フィールドを正しく抽出する', () => {
-    const buffer = makeXbrlZip(SAMPLE_JGAAP_V2_XBRL)
+  it('v2フィールドを正しく抽出する（金額は千円に変換、1株指標はそのまま）', () => {
+    const buffer = makeCsvZip(SAMPLE_JGAAP_V2_ROWS)
     const result = parseXbrlV2FromZip(buffer)
 
     expect(result.is_calculation_possible).toBe(true)
-    expect(result.cash_and_equivalents).toBe(10000000)
+    expect(result.cash_and_equivalents).toBe(5000000)
     expect(result.securities_holdings).toBe(2000000)
     expect(result.short_term_loans).toBe(500000)
     expect(result.long_term_loans).toBe(1500000)
@@ -130,24 +145,24 @@ describe('parseXbrlV2FromZip', () => {
     expect(result.operating_income).toBe(2000000)
     expect(result.net_sales).toBe(25000000)
     expect(result.net_income_actual).toBe(1200000)
-    expect(result.eps_actual).toBe(120.50)
-    expect(result.bps_actual).toBe(850.00)
-    expect(result.dividend_per_share).toBe(30.00)
+    expect(result.eps_actual).toBe(120.5)
+    expect(result.bps_actual).toBe(850)
+    expect(result.dividend_per_share).toBe(30)
   })
 
   it('欠損フィールドはnullを返しmissing_fieldsに記録される', () => {
-    // commercial_paper, current_bonds_payable, current_long_term_loans がないXBRL
-    const buffer = makeXbrlZip(SAMPLE_JGAAP_V2_XBRL)
+    // commercial_paper, current_bonds_payable, current_long_term_loans, net_income_forecast がないCSV
+    const buffer = makeCsvZip(SAMPLE_JGAAP_V2_ROWS)
     const result = parseXbrlV2FromZip(buffer)
 
-    // 存在しないフィールドはnull
     expect(result.commercial_paper).toBeNull()
     expect(result.current_bonds_payable).toBeNull()
     expect(result.current_long_term_loans).toBeNull()
-    // missing_fieldsに記録されている
+    expect(result.net_income_forecast).toBeNull()
     expect(result.missing_fields).toContain('commercial_paper')
     expect(result.missing_fields).toContain('current_bonds_payable')
     expect(result.missing_fields).toContain('current_long_term_loans')
+    expect(result.missing_fields).toContain('net_income_forecast')
   })
 
   it('壊れたZIPはv1同様に算出不能で返す', () => {
@@ -159,12 +174,32 @@ describe('parseXbrlV2FromZip', () => {
   })
 
   it('v1フィールドも同時に正しく返す（後方互換）', () => {
-    const buffer = makeXbrlZip(SAMPLE_JGAAP_V2_XBRL)
+    const buffer = makeCsvZip(SAMPLE_JGAAP_V2_ROWS)
     const result = parseXbrlV2FromZip(buffer)
 
-    expect(result.investment_securities).toBe(3000000)
-    expect(result.total_liabilities).toBe(5000000)
-    expect(result.total_assets).toBe(20000000)
-    expect(result.total_equity).toBe(15000000)
+    expect(result.investment_securities).toBe(500000)
+    expect(result.total_liabilities).toBe(4000000)
+    expect(result.total_assets).toBe(12000000)
+    expect(result.total_equity).toBe(8000000)
+  })
+
+  it('業績予想タグが存在すれば抽出する', () => {
+    const rows: CsvRow[] = [
+      ...SAMPLE_JGAAP_V2_ROWS,
+      { elementId: 'jpcrp_cor:ForecastProfitAttributableToOwnersOfParent', contextId: 'CurrentYearDuration', value: '1500000000' },
+    ]
+    const buffer = makeCsvZip(rows)
+    const result = parseXbrlV2FromZip(buffer)
+    expect(result.net_income_forecast).toBe(1500000)
+  })
+
+  it('株式数（shares単位）は千株変換せずそのまま返す', () => {
+    const rows: CsvRow[] = [
+      ...SAMPLE_JGAAP_V2_ROWS,
+      { elementId: 'jppfs_cor:NumberOfSharesIssuedAndOutstanding', contextId: 'CurrentYearInstant', value: '12345678', unitId: 'shares' },
+    ]
+    const buffer = makeCsvZip(rows)
+    const result = parseXbrlV2FromZip(buffer)
+    expect(result.shares_outstanding).toBe(12345678)
   })
 })

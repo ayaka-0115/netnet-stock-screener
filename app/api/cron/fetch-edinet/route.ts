@@ -51,7 +51,8 @@ export async function GET(request: Request) {
           .upsert(
             {
               edinet_code: doc.edinetCode,
-              securities_code: doc.secCode || null,
+              // EDINETのsecCodeは5桁（末尾0埋め）。J-Quantsは4桁で照合するため揃える
+              securities_code: doc.secCode ? doc.secCode.substring(0, 4) : null,
               company_name: doc.filerName,
             },
             { onConflict: 'edinet_code' }
@@ -99,6 +100,7 @@ export async function GET(request: Request) {
           operating_income: financial.operating_income,
           net_sales: financial.net_sales,
           net_income_actual: financial.net_income_actual,
+          net_income_forecast: financial.net_income_forecast,
           eps_actual: financial.eps_actual,
           bps_actual: financial.bps_actual,
           dividend_per_share: financial.dividend_per_share,
