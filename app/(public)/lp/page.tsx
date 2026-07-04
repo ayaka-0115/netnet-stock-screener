@@ -42,7 +42,7 @@ export default function LandingPage() {
             { title: 'リンチ・チャート', desc: 'EPS/BPS/NOPATの倍率ラインと株価推移を対数2軸で重ね、目標株価×0.66/÷1.5ラインを表示' },
             { title: 'ウォッチリスト', desc: '注目銘柄を登録し、カタリストメモを記録（本人のみ閲覧）' },
             { title: '7タブランキング', desc: '割安度・実質的PER・低PER・低PBR・年初来安値・52週安値・1年下落率で銘柄を絞り込み' },
-            { title: '朝のメール通知', desc: '新規フィルタ通過銘柄・割安度閾値超え銘柄を毎朝自動通知（プロプラン）' },
+            { title: '朝のメール通知', desc: '新規フィルタ通過銘柄・割安度閾値超え銘柄を毎朝自動通知' },
           ].map((f) => (
             <div key={f.title} className="rounded-lg border border-gray-200 bg-white p-5">
               <h3 className="mb-2 font-semibold text-gray-900">{f.title}</h3>
@@ -52,42 +52,19 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* 料金 */}
+      {/* 利用について */}
       <section className="mb-16">
-        <h2 className="mb-8 text-center text-2xl font-bold text-gray-900">料金プラン</h2>
-        <div className="grid gap-6 sm:grid-cols-2 max-w-2xl mx-auto">
-          <div className="rounded-lg border border-gray-200 bg-white p-6">
-            <h3 className="text-lg font-semibold">無料プラン</h3>
-            <p className="mt-1 text-3xl font-bold">¥0</p>
-            <ul className="mt-4 space-y-2 text-sm text-gray-600">
-              <li>✓ ランキング上位10件</li>
-              <li>✓ 銘柄詳細ページ</li>
-              <li>✓ ウォッチリスト</li>
-              <li className="text-gray-400">✗ 全件ランキング</li>
-              <li className="text-gray-400">✗ メール通知</li>
-              <li className="text-gray-400">✗ 掛け目カスタマイズ</li>
-            </ul>
-          </div>
-          <div className="rounded-lg border-2 border-blue-500 bg-blue-50 p-6">
-            <h3 className="text-lg font-semibold text-blue-900">プロプラン</h3>
-            <p className="mt-1 text-3xl font-bold text-blue-700">
-              ¥<span className="text-4xl">[PRICE]</span>/月
-            </p>
-            <ul className="mt-4 space-y-2 text-sm text-blue-800">
-              <li>✓ 全件ランキング（約3,900社）</li>
-              <li>✓ 銘柄詳細ページ</li>
-              <li>✓ ウォッチリスト</li>
-              <li>✓ 朝のメール通知</li>
-              <li>✓ 掛け目カスタマイズ</li>
-              <li>✓ グレアム流プリセット</li>
-            </ul>
-          </div>
+        <h2 className="mb-8 text-center text-2xl font-bold text-gray-900">利用について</h2>
+        <div className="mx-auto max-w-2xl rounded-lg border border-gray-200 bg-white p-6 text-center">
+          <p className="text-sm text-gray-600">
+            本ツールは個人利用のためのデータ表示ツールであり、販売は行っていません。
+            全ての機能・全銘柄のデータを無料でご利用いただけます。
+          </p>
         </div>
       </section>
 
       {/* リンク */}
       <div className="text-center text-sm text-gray-500 space-x-4">
-        <Link href="/tokushoho" className="hover:underline">特定商取引法に基づく表記</Link>
         <Link href="/privacy" className="hover:underline">プライバシーポリシー</Link>
         <Link href="/terms" className="hover:underline">利用規約</Link>
       </div>

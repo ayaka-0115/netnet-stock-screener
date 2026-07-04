@@ -9,7 +9,6 @@ export default function PrivacyPage() {
         <ul className="list-disc pl-5 space-y-1">
           <li>メールアドレス（アカウント登録・通知送信のため）</li>
           <li>利用履歴・ウォッチリスト・設定情報（サービス提供のため）</li>
-          <li>Stripe決済情報（課金処理のため。カード情報はStripeが直接管理）</li>
         </ul>
       </section>
 
@@ -18,7 +17,6 @@ export default function PrivacyPage() {
         <ul className="list-disc pl-5 space-y-1">
           <li>アカウント管理・ログイン認証</li>
           <li>スクリーニング結果のメール通知</li>
-          <li>課金・サブスクリプション管理</li>
           <li>サービス改善・不正利用の防止</li>
         </ul>
       </section>
@@ -31,7 +29,6 @@ export default function PrivacyPage() {
         </p>
         <ul className="list-disc pl-5 space-y-1 mt-2">
           <li>Supabase（認証・データベース）</li>
-          <li>Stripe（決済処理）</li>
           <li>Resend（メール送信）</li>
           <li>Vercel（ホスティング）</li>
         </ul>
