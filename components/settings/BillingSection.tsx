@@ -1,5 +1,7 @@
 'use client'
 
+// 販売しない方針により無効化（設定ページから呼び出していない）。
+// 将来課金を再開する場合に備えてコードは削除せず残している。
 import { useState } from 'react'
 
 export function BillingSection({ plan }: { plan: 'free' | 'pro' }) {

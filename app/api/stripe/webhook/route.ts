@@ -1,5 +1,7 @@
 // Stripe Webhook ハンドラー
 // Stripe CLIのテスト: stripe listen --forward-to localhost:3000/api/stripe/webhook
+// 販売しない方針により無効化（Stripe本番Webhook未設定のため実際には発火しない）。
+// 将来課金を再開する場合に備えて残している。
 
 import { NextResponse } from 'next/server'
 import { headers } from 'next/headers'

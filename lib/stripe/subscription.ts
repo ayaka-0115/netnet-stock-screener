@@ -1,4 +1,5 @@
 // プラン判定ユーティリティ
+// 販売しない方針により無効化（呼び出し元なし）。将来課金を再開する場合に備えて残している。
 
 import { createAdminClient } from '@/lib/supabase/server'
 

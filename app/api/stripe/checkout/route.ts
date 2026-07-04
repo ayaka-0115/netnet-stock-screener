@@ -1,3 +1,4 @@
+// 販売しない方針により無効化（呼び出し元UIなし）。将来課金を再開する場合に備えて残している。
 import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
