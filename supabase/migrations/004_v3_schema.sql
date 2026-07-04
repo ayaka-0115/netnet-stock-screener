@@ -27,7 +27,8 @@ CREATE INDEX IF NOT EXISTS idx_tdnet_company ON tdnet_disclosures(company_id, di
 CREATE INDEX IF NOT EXISTS idx_tdnet_catalyst ON tdnet_disclosures(catalyst_type, disclosure_date) WHERE catalyst_type IS NOT NULL;
 
 ALTER TABLE tdnet_disclosures ENABLE ROW LEVEL SECURITY;
-CREATE POLICY IF NOT EXISTS "tdnet_disclosures_read" ON tdnet_disclosures FOR SELECT USING (TRUE);
+DROP POLICY IF EXISTS "tdnet_disclosures_read" ON tdnet_disclosures;
+CREATE POLICY "tdnet_disclosures_read" ON tdnet_disclosures FOR SELECT USING (TRUE);
 
 -- 大量保有報告書テーブル
 CREATE TABLE IF NOT EXISTS large_holder_reports (
@@ -48,7 +49,8 @@ CREATE INDEX IF NOT EXISTS idx_large_holder_company ON large_holder_reports(comp
 CREATE INDEX IF NOT EXISTS idx_large_holder_date ON large_holder_reports(report_date);
 
 ALTER TABLE large_holder_reports ENABLE ROW LEVEL SECURITY;
-CREATE POLICY IF NOT EXISTS "large_holder_reports_read" ON large_holder_reports FOR SELECT USING (TRUE);
+DROP POLICY IF EXISTS "large_holder_reports_read" ON large_holder_reports;
+CREATE POLICY "large_holder_reports_read" ON large_holder_reports FOR SELECT USING (TRUE);
 
 -- 発掘スコアテーブル（日次）
 CREATE TABLE IF NOT EXISTS hakkutsu_scores (
@@ -72,7 +74,8 @@ CREATE INDEX IF NOT EXISTS idx_hakkutsu_date_score ON hakkutsu_scores(date, tota
 CREATE INDEX IF NOT EXISTS idx_hakkutsu_new_entry ON hakkutsu_scores(date, is_new_entry) WHERE is_new_entry = TRUE;
 
 ALTER TABLE hakkutsu_scores ENABLE ROW LEVEL SECURITY;
-CREATE POLICY IF NOT EXISTS "hakkutsu_scores_read" ON hakkutsu_scores FOR SELECT USING (TRUE);
+DROP POLICY IF EXISTS "hakkutsu_scores_read" ON hakkutsu_scores;
+CREATE POLICY "hakkutsu_scores_read" ON hakkutsu_scores FOR SELECT USING (TRUE);
 
 -- user_settings に v3 重み設定追加
 ALTER TABLE user_settings
