@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url)
     const testMode = url.searchParams.get('test') === '1'
 
-    // 取得日（J-Quants無料プランは12週遅延のため、実際の最新日を使用）
+    // 取得日（未指定時は直近営業日）
     const targetDate = url.searchParams.get('date') || getLatestBusinessDay()
     console.log(`Fetching prices for date: ${targetDate}`)
 
@@ -59,9 +59,10 @@ export async function GET(request: Request) {
           .limit(1)
           .single()
 
+        // financials/screening_resultsは千円単位のため、時価総額も千円に揃える
         const sharesOutstanding = latestFinancial?.shares_outstanding ?? null
         const marketCap = sharesOutstanding && quote.Close
-          ? Math.round(quote.Close * sharesOutstanding)
+          ? Math.round((quote.Close * sharesOutstanding) / 1000)
           : null
 
         const { error } = await supabase.from('prices').upsert(
