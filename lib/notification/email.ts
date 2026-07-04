@@ -3,8 +3,6 @@
 
 import { Resend } from 'resend'
 
-const resend = new Resend(process.env.RESEND_API_KEY)
-
 export interface NotificationStock {
   securitiesCode: string | null
   companyName: string
@@ -30,6 +28,7 @@ export async function sendDailyNotification(
 
   const subject = buildSubject(date, newFilterPass.length, discountAlerts.length, catalystLines.length)
   const html = buildEmailHtml(date, newFilterPass, discountAlerts, catalystLines)
+  const resend = new Resend(apiKey)
 
   const { error } = await resend.emails.send({
     from: 'netnet-screener <noreply@resend.dev>',
