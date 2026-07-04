@@ -6,7 +6,7 @@
 import { NextResponse } from 'next/server'
 import { headers } from 'next/headers'
 import Stripe from 'stripe'
-import { stripe } from '@/lib/stripe/client'
+import { getStripe } from '@/lib/stripe/client'
 import { createAdminClient } from '@/lib/supabase/server'
 
 // stripe 2026-06-24.dahlia: subscription.items.data[0].current_period_end
@@ -35,6 +35,7 @@ export async function POST(request: Request) {
   }
 
   let event: Stripe.Event
+  const stripe = getStripe()
   try {
     event = stripe.webhooks.constructEvent(
       body,

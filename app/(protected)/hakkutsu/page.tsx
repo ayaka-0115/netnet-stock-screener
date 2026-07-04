@@ -7,7 +7,7 @@ import { NewEntryList } from '@/components/hakkutsu/NewEntryList'
 import { formatDate } from '@/lib/utils/format'
 import Link from 'next/link'
 
-export const revalidate = 3600
+export const dynamic = 'force-dynamic'
 
 type CoJoin = { securities_code: string | null; company_name: string; market: string | null }
 
