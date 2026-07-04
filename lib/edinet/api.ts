@@ -1,7 +1,8 @@
 // EDINET API v2 クライアント
-// https://disclosure2dl.edinet-fsa.go.jp/api/v1/
+// https://api.edinet-fsa.go.jp/api/v2/
+// 旧URL（disclosure2dl.edinet-fsa.go.jp/api/v1）は404になり廃止されている
 
-const EDINET_BASE = 'https://disclosure2dl.edinet-fsa.go.jp/api/v1'
+const EDINET_BASE = 'https://api.edinet-fsa.go.jp/api/v2'
 
 export interface EdinetDocument {
   docID: string
@@ -47,8 +48,10 @@ export async function fetchDocumentList(
   }
 
   const data: EdinetDocumentListResponse = await res.json()
+  // docTypeCode 120/140 は投資信託等のファンド決算報告も含むため、
+  // secCode（証券コード）を持つ=個別上場銘柄のみに絞る
   return data.results.filter(
-    (d) => d.docTypeCode && TARGET_DOC_TYPES.has(d.docTypeCode)
+    (d) => d.docTypeCode && TARGET_DOC_TYPES.has(d.docTypeCode) && d.secCode
   )
 }
 
