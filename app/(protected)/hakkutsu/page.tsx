@@ -6,26 +6,12 @@ import { HakkutsuTable, type HakkutsuRow } from '@/components/hakkutsu/HakkutsuT
 import { NewEntryList } from '@/components/hakkutsu/NewEntryList'
 import { formatDate } from '@/lib/utils/format'
 import Link from 'next/link'
-import { getUserPlan, FREE_PLAN_LIMITS } from '@/lib/stripe/subscription'
-import { cookies } from 'next/headers'
-import { createServerClient } from '@supabase/ssr'
 
 export const revalidate = 3600
 
-async function getCurrentUserId(): Promise<string | null> {
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
-  )
-  const { data: { user } } = await supabase.auth.getUser()
-  return user?.id ?? null
-}
-
 type CoJoin = { securities_code: string | null; company_name: string; market: string | null }
 
-async function getHakkutsuScores(limit: number): Promise<{
+async function getHakkutsuScores(): Promise<{
   scores: HakkutsuRow[]
   newEntries: HakkutsuRow[]
   date: string | null
@@ -47,31 +33,50 @@ async function getHakkutsuScores(limit: number): Promise<{
   const catalystWindowDate = new Date(targetDate)
   catalystWindowDate.setDate(catalystWindowDate.getDate() - 180)
 
-  const { data, error } = await supabase
-    .from('hakkutsu_scores')
-    .select(`
-      company_id,
-      total_score,
-      score_a,
-      score_b,
-      score_c,
-      score_d,
-      score_e,
-      breakdown,
-      is_new_entry,
-      date,
-      companies!inner (
-        securities_code,
-        company_name,
-        market
-      )
-    `)
-    .eq('date', targetDate)
-    .not('total_score', 'is', null)
-    .order('total_score', { ascending: false })
-    .limit(limit)
+  // 全件取得（PostgRESTのデフォルト1000件制限を超えるためページング）
+  const data: {
+    company_id: string
+    total_score: number | null
+    score_a: number | null
+    score_b: number | null
+    score_c: number | null
+    score_d: number | null
+    score_e: number | null
+    breakdown: unknown
+    is_new_entry: boolean
+    date: string
+    companies: CoJoin | CoJoin[]
+  }[] = []
+  const PAGE_SIZE = 1000
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data: page, error } = await supabase
+      .from('hakkutsu_scores')
+      .select(`
+        company_id,
+        total_score,
+        score_a,
+        score_b,
+        score_c,
+        score_d,
+        score_e,
+        breakdown,
+        is_new_entry,
+        date,
+        companies!inner (
+          securities_code,
+          company_name,
+          market
+        )
+      `)
+      .eq('date', targetDate)
+      .not('total_score', 'is', null)
+      .order('total_score', { ascending: false })
+      .range(offset, offset + PAGE_SIZE - 1)
 
-  if (error || !data) return { scores: [], newEntries: [], date: targetDate }
+    if (error) return { scores: [], newEntries: [], date: targetDate }
+    data.push(...(page ?? []))
+    if (!page || page.length < PAGE_SIZE) break
+  }
 
   // 最新カタリスト
   const companyIds = data.map((r) => r.company_id)
@@ -103,12 +108,13 @@ async function getHakkutsuScores(limit: number): Promise<{
       securities_code: co?.securities_code ?? null,
       company_name: co?.company_name ?? '',
       market: co?.market ?? null,
-      total_score: row.total_score,
-      score_a: row.score_a,
-      score_b: row.score_b,
-      score_c: row.score_c,
-      score_d: row.score_d,
-      score_e: row.score_e,
+      // total_score not null は取得クエリで既にフィルタ済み
+      total_score: row.total_score!,
+      score_a: row.score_a!,
+      score_b: row.score_b!,
+      score_c: row.score_c!,
+      score_d: row.score_d!,
+      score_e: row.score_e!,
       is_new_entry: row.is_new_entry,
       latest_catalyst: catalystMap.get(row.company_id) ?? null,
     }
@@ -120,12 +126,7 @@ async function getHakkutsuScores(limit: number): Promise<{
 }
 
 export default async function HakkutsuPage() {
-  const userId = await getCurrentUserId()
-  const plan = userId ? await getUserPlan(userId) : 'free'
-  const isPro = plan === 'pro'
-  const limit = isPro ? 100 : FREE_PLAN_LIMITS.rankingLimit
-
-  const { scores, newEntries, date } = await getHakkutsuScores(limit)
+  const { scores, newEntries, date } = await getHakkutsuScores()
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
@@ -143,12 +144,6 @@ export default async function HakkutsuPage() {
             {date ? formatDate(date) : 'データなし'} ／ 発掘スコア降順
           </p>
         </div>
-        {!isPro && (
-          <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 whitespace-nowrap">
-            無料プランは上位{FREE_PLAN_LIMITS.rankingLimit}件表示。
-            <Link href="/settings" className="ml-1 font-medium underline">プロプランへ</Link>
-          </div>
-        )}
       </div>
 
       {/* 仕様上の限界説明文（免責フッターとは別） */}

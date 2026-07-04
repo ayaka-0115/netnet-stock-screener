@@ -2,10 +2,6 @@ import { getRankingData, getLatestScreeningDate, type RankingTab } from '@/lib/s
 import { RankingTable } from '@/components/ranking/RankingTable'
 import { RankingTabNav } from '@/components/ranking/RankingTabNav'
 import { formatDate, formatBillion } from '@/lib/utils/format'
-import { getUserPlan, FREE_PLAN_LIMITS } from '@/lib/stripe/subscription'
-import { cookies } from 'next/headers'
-import { createServerClient } from '@supabase/ssr'
-import Link from 'next/link'
 
 export const revalidate = 3600
 
@@ -29,17 +25,6 @@ const TAB_DESC: Record<RankingTab, string> = {
   decline_1y: '過去1年下落率（降下幅）上位',
 }
 
-async function getCurrentUserId(): Promise<string | null> {
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
-  )
-  const { data: { user } } = await supabase.auth.getUser()
-  return user?.id ?? null
-}
-
 export default async function RankingPage({
   searchParams,
 }: {
@@ -48,14 +33,8 @@ export default async function RankingPage({
   const { tab: tabParam } = await searchParams
   const tab = (tabParam as RankingTab) ?? 'discount_ratio'
 
-  const userId = await getCurrentUserId()
-  const plan = userId ? await getUserPlan(userId) : 'free'
-  const isPro = plan === 'pro'
-
   const latestDate = await getLatestScreeningDate()
   const allRows = latestDate ? await getRankingData(latestDate, tab) : []
-
-  const displayRows = isPro ? allRows : allRows.slice(0, FREE_PLAN_LIMITS.rankingLimit)
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
@@ -68,12 +47,6 @@ export default async function RankingPage({
             フィルタ通過 {allRows.length} 社（時価総額100億以上 ∧ PBR0.4倍以下）
           </p>
         </div>
-        {!isPro && (
-          <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 whitespace-nowrap">
-            無料プランは上位{FREE_PLAN_LIMITS.rankingLimit}件表示。
-            <Link href="/settings" className="ml-1 font-medium underline">プロプランへ</Link>
-          </div>
-        )}
       </div>
 
       {/* タブ */}
@@ -91,17 +64,7 @@ export default async function RankingPage({
       )}
 
       {/* ランキングテーブル */}
-      {displayRows.length > 0 && (
-        <>
-          <RankingTable rows={displayRows} tab={tab} isPro={isPro} />
-          {!isPro && allRows.length > FREE_PLAN_LIMITS.rankingLimit && (
-            <div className="mt-4 rounded-lg border border-dashed border-amber-300 bg-amber-50 p-4 text-center text-sm text-amber-700">
-              残り{allRows.length - FREE_PLAN_LIMITS.rankingLimit}件はプロプランで閲覧できます。
-              <Link href="/settings" className="ml-1 font-medium underline">アップグレード</Link>
-            </div>
-          )}
-        </>
-      )}
+      {allRows.length > 0 && <RankingTable rows={allRows} tab={tab} />}
 
       {/* 免責フッター */}
       <p className="mt-8 text-center text-xs text-gray-400">

@@ -5,7 +5,6 @@ import { formatBillion, formatPercent } from '@/lib/utils/format'
 interface Props {
   rows: RankingRow[]
   tab: RankingTab
-  isPro: boolean
 }
 
 function fmtRatio(v: number | null): string {
@@ -57,7 +56,7 @@ function primaryLabel(tab: RankingTab): string {
   }
 }
 
-export function RankingTable({ rows, tab, isPro }: Props) {
+export function RankingTable({ rows, tab }: Props) {
   return (
     <div className="overflow-x-auto rounded-lg border border-gray-200">
       <table className="w-full min-w-[640px] text-sm">
