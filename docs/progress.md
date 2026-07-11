@@ -687,3 +687,34 @@ node --env-file=.env.local scripts/backfill-edinet.js 5 && node --env-file=.env.
 Supabase認証（既存）に加えて、`middleware.ts`にBasic認証ゲートを追加（`BASIC_AUTH_USER`/`BASIC_AUTH_PASS`環境変数が設定されている場合のみ有効化）。これにより「URLを知っていてもログイン画面にすら到達できない」状態を作る。両env変数が未設定の場合は何もしない（ローカル開発に影響なし）。
 
 **次にやること**：Vercel CLIログイン（人間のブラウザ操作が必要）→ 環境変数登録 → デプロイ実行
+
+---
+
+## 2026-07-11 / Vercel本番の`Error: supabaseUrl is required.`調査・修正 / 完了
+
+**背景**：環境変数登録・デプロイ完了後、本番で`/login`・`/ranking`とも動作せず、エラー発生箇所が`.next/server/chunks/ssr/lib_supabase_server`系との報告。
+
+### 原因
+
+`lib/supabase/server.ts`の`createAdminClient()`が**Phase 1（2026-07-02）の初回コミットから一貫して**`process.env.SUPABASE_URL`（`NEXT_PUBLIC_`プレフィックスなし）を参照していた。ローカルの`.env.local`には`SUPABASE_URL`と`NEXT_PUBLIC_SUPABASE_URL`の両方が定義されていたため今まで気づかれなかったが、Vercel側で登録されていたのは`NEXT_PUBLIC_SUPABASE_URL`のみ（プレフィックスなしの`SUPABASE_URL`は未登録）。そのため本番では`createSupabaseClient(undefined, ...)`が呼ばれ`supabaseUrl is required.`で例外。
+
+`createAdminClient()`は`queries.ts`（ランキング/銘柄詳細/発掘の全データ取得）・`watchlist`/`settings`/`hakkutsu`の各ページ・全cronルート・Stripe webhookから使われているため、影響範囲は認証まわり以外のほぼ全機能。ログイン自体（`createClient()`はブラウザ側で`NEXT_PUBLIC_SUPABASE_URL`を正しく参照）は本来動くが、ログイン後の遷移先である`/ranking`が即クラッシュするため「ログインもできない」という報告になっていた。
+
+「fix vercel build without local env」（694b93f）は無関係（Stripe/Resendのモジュールトップレベル初期化を遅延化した別件の修正で、`lib/supabase/server.ts`は変更されていない）。フォールバックや空文字許容によるもみ消しも無し（`!`による非nullアサーションが実質的にランタイムチェックを素通りさせていただけ）。
+
+### 修正
+
+`lib/supabase/server.ts`の`createAdminClient()`を、公開してよい`NEXT_PUBLIC_SUPABASE_URL`（URLは秘匿情報ではない）と秘密情報の`SUPABASE_SERVICE_ROLE_KEY`から構築するよう変更。値が欠けている場合は`!`で握りつぶさず明示的に`throw new Error(...)`。Vercel側の環境変数追加は不要（既存の3変数のみで解決）。
+
+### 自己検証結果
+
+1. 修正前のコードをgit stashで一時再現し、Vercel登録済みの3変数のみ（`SUPABASE_URL`なし）の環境で実行 → 報告と全く同じ`supabaseUrl is required.`を再現
+2. git stash popで修正を復元し、同じ環境（`SUPABASE_URL`なし）で再実行 → クライアント生成成功、かつ実際のSupabase本番DBへ`screening_results`テーブルのクエリが成功（最新日付を取得できることを確認）
+3. `npm run build`成功（Turbopack、25ページ、middleware警告のみ）
+4. `npm start`で本番相当サーバーを起動し、未認証で`/ranking`→`/login`へ307リダイレクト、`/login`は200を確認（クラッシュなし）
+5. `npm test`：118件全通過
+
+### 残作業（ユーザー対応）
+
+- 上記修正はコミット待ち（本人の指示待ち）。コミット後、Vercelへの再デプロイが必要（停止条件のため実行していない）
+- 再デプロイ後、実際のブラウザで`test@test.com`でのログイン→`/ranking`表示を目視確認すること（今回はテストユーザーのパスワードを保有していないため、ブラウザでの実ログインは未実施。Supabase service roleでの直接クエリ成功までは検証済み）
